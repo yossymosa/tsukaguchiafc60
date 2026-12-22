@@ -90,7 +90,7 @@ button:active{transform:translateY(1px);}
   .app-tabbar{box-shadow:none;}
   .page-intro{border-color:var(--line-soft);}
 </style>
-<link rel="stylesheet" href="/app-motion.css?v=4"/>
+<link rel="stylesheet" href="/app-motion.css?v=5"/>
 </head>
 <body>
 <div id="app"></div>
@@ -8999,10 +8999,17 @@ function ScheduleCalendarTab(props) {
 }
 
 // ── 日程タブ：カレンダー＋今月の予定＋日程追加 ─────────────────
+function getCalendarRowHeight({viewportHeight,calendarTop,headingHeight,weekdayHeight,legendHeight,weekCount}) {
+  const count=Math.max(1,Number(weekCount)||6);
+  const available=Number(viewportHeight)-Math.max(0,Number(calendarTop)||0)-Number(headingHeight||0)-Number(weekdayHeight||0)-Number(legendHeight||0)-12;
+  return Math.max(46,Math.min(68,Math.floor(available/count)));
+}
 function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Practice}) {
   const today=new Date();
   const [year,setYear]=useState(today.getFullYear());
   const [month,setMonth]=useState(today.getMonth());
+  const calendarRef=useRef(null);
+  useEffect(()=>{scrollAppTop();},[]);
   const [modal,setModal]=useState(false);
   const [dayModal,setDayModal]=useState(null);
   const [importModal,setImportModal]=useState(false);
@@ -9173,13 +9180,35 @@ function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Pr
   const weeks=[]; let row=[];
   cells.forEach(d=>{row.push(d);if(row.length===7){weeks.push(row);row=[];}});
   if(row.length>0){while(row.length<7)row.push(null);weeks.push(row);}
+  useEffect(()=>{
+    const frame=calendarRef.current;
+    if(!frame) return;
+    let pending=0;
+    const measure=()=>{
+      const height=selector=>frame.querySelector(selector)?.getBoundingClientRect().height||0;
+      const rowHeight=getCalendarRowHeight({
+        viewportHeight:window.visualViewport?.height||window.innerHeight,
+        calendarTop:frame.getBoundingClientRect().top+(window.scrollY||0),
+        headingHeight:height(".calendar-heading"),weekdayHeight:height(".calendar-weekdays"),
+        legendHeight:height(".calendar-legend"),weekCount:weeks.length
+      });
+      frame.style.setProperty("--calendar-row-height",rowHeight+"px");
+    };
+    const queue=()=>{cancelAnimationFrame(pending);pending=requestAnimationFrame(measure);};
+    const observer=typeof ResizeObserver==="function"?new ResizeObserver(queue):null;
+    [document.querySelector(".app-chrome"),frame.querySelector(".calendar-legend")].filter(Boolean).forEach(el=>observer?.observe(el));
+    window.addEventListener("resize",queue);
+    window.visualViewport?.addEventListener("resize",queue);
+    queue();
+    return ()=>{cancelAnimationFrame(pending);observer?.disconnect();window.removeEventListener("resize",queue);window.visualViewport?.removeEventListener("resize",queue);};
+  },[weeks.length]);
   const prev=()=>{if(month===0){setYear(y=>y-1);setMonth(11);}else setMonth(m=>m-1);};
   const next=()=>{if(month===11){setYear(y=>y+1);setMonth(0);}else setMonth(m=>m+1);};
   const selectedImportCount=importRows.filter((r,i)=>!!importChecks[getImportRowUiKey(r,i)]).length;
 
   return h(Fragment,{},
 // ── カレンダー本体
- h("div",{className:"motion-surface",style:{background:"#fff",borderRadius:8,marginBottom:12,boxShadow:"none",border:"1px solid #D8E0E8",overflow:"hidden"}},
+ h("div",{ref:calendarRef,className:"motion-surface calendar-frame",style:{background:"#fff",borderRadius:8,marginBottom:12,boxShadow:"none",border:"1px solid #D8E0E8",overflow:"hidden"}},
 
     h("div",{className:"calendar-heading",style:{display:"flex",alignItems:"center",justifyContent:"space-between",background:"#102A43",padding:"10px 12px"}},
       h("button",{className:"calendar-nav",onClick:prev,"aria-label":"前の月",style:{background:"transparent",border:"1px solid rgba(255,255,255,.35)",borderRadius:4,width:32,height:30,fontSize:19,color:"#fff",cursor:"pointer"}},h(AppIcon,{name:"chevronLeft",size:18})),
@@ -9189,7 +9218,7 @@ function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Pr
       h("button",{className:"calendar-nav",onClick:next,"aria-label":"次の月",style:{background:"transparent",border:"1px solid rgba(255,255,255,.35)",borderRadius:4,width:32,height:30,fontSize:19,color:"#fff",cursor:"pointer"}},h(AppIcon,{name:"chevronRight",size:18}))
   ),
 
-  h("div",{style:{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",borderBottom:"1px solid #D8E0E8"}},
+  h("div",{className:"calendar-weekdays",style:{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",borderBottom:"1px solid #D8E0E8"}},
     ["日","月","火","水","木","金","土"].map((d,i)=>h("div",{key:d,style:{
       textAlign:"center",
       fontFamily:"'Barlow Condensed','Noto Sans JP',sans-serif",
@@ -9203,9 +9232,9 @@ function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Pr
     }},d))
   ),
 
-  weeks.map((wk,wi)=>h("div",{key:wi,style:{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))"}},
+  weeks.map((wk,wi)=>h("div",{key:wi,className:"calendar-week",style:{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))"}},
     wk.map((d,di)=>{
-      if(!d) return h("div",{key:di,style:{minHeight:68,borderRight:di<6?"1px solid #E2E8F0":"none",borderBottom:"1px solid #E2E8F0",background:"#fff"}});
+      if(!d) return h("div",{key:di,className:"calendar-day is-empty",style:{borderRight:di<6?"1px solid #E2E8F0":"none",borderBottom:"1px solid #E2E8F0",background:"#fff"}});
       const dStr=`${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
       const evs=dayData[d]||[];
       const holidayName = String(holidayMap[dStr] || "");
@@ -9219,10 +9248,11 @@ function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Pr
       const clickDay=()=>{
         setDayModal({date:dStr,events:evs});
       };
-      return h("div",{key:di,onClick:clickDay,style:{textAlign:"center",padding:"5px 3px",borderRight:di<6?"1px solid #E2E8F0":"none",borderBottom:"1px solid #E2E8F0",borderTop:evs.length>0?"2px solid "+typeColor:"2px solid transparent",background:isToday?"#102A43":evs.length>0?"#F8FAFC":"#fff",minHeight:68,minWidth:0,width:"100%",overflow:"hidden",cursor:"pointer"}},
-        h("div",{style:{fontFamily:"'Barlow Condensed','Noto Sans JP',sans-serif",fontSize:15,fontWeight:isToday?900:700,color:isToday?"#fff":isHoliday?"#865550":di===0?"#865550":di===6?"#1D4E89":"#102A43"}},d),
-        isHoliday&&h("div",{style:{fontSize:8,fontWeight:700,lineHeight:1.2,color:isToday?"rgba(255,255,255,0.8)":"#865550",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",marginTop:1}},holidayName),
-        evs.length>0&&h("div",{style:{marginTop:3,padding:"2px 3px",borderLeft:"2px solid "+(isToday?"#fff":typeColor),background:isToday?"rgba(255,255,255,0.12)":"transparent",textAlign:"left",width:"100%",boxSizing:"border-box",overflow:"hidden"}},
+      return h("div",{key:di,className:"calendar-day",onClick:clickDay,title:[dStr,holidayName,...evs.map(e=>e.title)].filter(Boolean).join(" ／ "),style:{textAlign:"center",padding:"5px 3px",borderRight:di<6?"1px solid #E2E8F0":"none",borderBottom:"1px solid #E2E8F0",borderTop:evs.length>0?"2px solid "+typeColor:"2px solid transparent",background:isToday?"#102A43":evs.length>0?"#F8FAFC":"#fff",minWidth:0,width:"100%",overflow:"hidden",cursor:"pointer"}},
+        h("div",{className:"calendar-date-line"},
+          h("span",{className:"calendar-date-number",style:{fontFamily:"'Barlow Condensed','Noto Sans JP',sans-serif",fontSize:15,fontWeight:isToday?900:700,color:isToday?"#fff":isHoliday?"#865550":di===0?"#865550":di===6?"#1D4E89":"#102A43"}},d),
+          isHoliday&&h("span",{className:"calendar-holiday",style:{fontSize:8,fontWeight:700,lineHeight:1.2,color:isToday?"rgba(255,255,255,0.8)":"#865550",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}},holidayName)),
+        evs.length>0&&h("div",{className:"calendar-event",style:{marginTop:3,padding:"2px 3px",borderLeft:"2px solid "+(isToday?"#fff":typeColor),background:isToday?"rgba(255,255,255,0.12)":"transparent",textAlign:"left",width:"100%",boxSizing:"border-box",overflow:"hidden"}},
           h("div",{style:{fontSize:8,fontWeight:800,color:isToday?"#fff":typeColor,lineHeight:1.15,whiteSpace:"nowrap",overflow:"hidden"}},
             typeLabel+(moreCount>0?` +${moreCount}`:"")),
           h("div",{style:{fontSize:9,fontWeight:700,color:isToday?"#fff":"#334155",lineHeight:1.2,marginTop:1,whiteSpace:"nowrap",overflow:"hidden",maxWidth:"100%"}},
@@ -9233,19 +9263,16 @@ function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Pr
   )),
 
   // 凡例＋追加ボタン
-    h("div",{style:{display:"flex",alignItems:"flex-start",justifyContent:"space-between",gap:10,padding:"10px 12px",background:"#F8FAFC",borderTop:"1px solid #D8E0E8",flexWrap:"wrap"}},
-      h("div",{style:{display:"flex",gap:5,flexWrap:"wrap",flex:1,minWidth:220}},
+    h("div",{className:"calendar-legend",style:{display:"flex",gap:5,padding:"6px 8px",background:"#F8FAFC",borderTop:"1px solid #D8E0E8",flexWrap:"wrap"}},
         [{c:"#456C5B",l:"練習"},{c:"#1D4E89",l:"公式戦"},{c:"#1D4E89",l:"トレマ"},{c:"#102A43",l:"カップ戦"},{c:"#7C3AED",l:"5年帯同"},{c:"#0F766E",l:"イベント"}].map(x=>
           h(Bdg,{key:x.l,label:x.l,color:x.c,bg:"#fff",small:true})
         )
-      ),
-      isAdmin&&h("div",{style:{display:"grid",gap:8,minWidth:180}},
-        h("button",{onClick:()=>openImportModal("practice"),style:{...css.bG,padding:"8px 12px",fontSize:12,whiteSpace:"nowrap",width:"100%"}},"練習日程インポート"),
-        h("button",{onClick:()=>openImportModal("match"),style:{...css.bG,padding:"8px 12px",fontSize:12,whiteSpace:"nowrap",width:"100%"}},"試合インポート"),
-        h("button",{onClick:()=>openAddScheduleModal(),style:{...css.bO,padding:"8px 12px",fontSize:12,whiteSpace:"nowrap",width:"100%"}},"+ 日程追加")
-      )
     )
 ),
+    isAdmin&&h("div",{className:"calendar-admin-actions",style:{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,marginBottom:16}},
+      h("button",{onClick:()=>openImportModal("practice"),"aria-label":"練習日程インポート",style:{...css.bG,padding:"8px 4px",fontSize:11,minHeight:40}},"練習取込"),
+      h("button",{onClick:()=>openImportModal("match"),"aria-label":"試合インポート",style:{...css.bG,padding:"8px 4px",fontSize:11,minHeight:40}},"試合取込"),
+      h("button",{onClick:()=>openAddScheduleModal(),style:{...css.bO,padding:"8px 4px",fontSize:11,minHeight:40}},"+ 日程追加")),
     // ── 今月の予定リスト
     (()=>{const upcomingDayKeys=Object.keys(dayData).filter(d=>`${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`>=todayStr).sort((a,b)=>Number(a)-Number(b));
       return h(Fragment,{},
@@ -12910,9 +12937,9 @@ function App() {
             h("span",{className:"app-tab-icon"},h(AppIcon,{name:t.k,size:18})),h("span",{},t.l)))
         )
       ),
-      h("main",{className:"content-page",onTouchStart:handleTabSwipeStart,onTouchMove:handleTabSwipeMove,onTouchEnd:handleTabSwipeEnd,onTouchCancel:()=>{tabSwipeStartRef.current=null;}},
+      h("main",{className:"content-page"+(tab==="cal"?" calendar-page":""),onTouchStart:handleTabSwipeStart,onTouchMove:handleTabSwipeMove,onTouchEnd:handleTabSwipeEnd,onTouchCancel:()=>{tabSwipeStartRef.current=null;}},
         h("div",{key:tab,className:"tab-page-motion "+tabSlideDirection},
-          tabMeta[tab] && (tab!=="settings" || isAdmin) && h(PageIntro,tabMeta[tab]),
+          tabMeta[tab] && tab!=="cal" && (tab!=="settings" || isAdmin) && h(PageIntro,tabMeta[tab]),
           currentTabContent))
     )
   );
