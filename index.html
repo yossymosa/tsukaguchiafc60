@@ -1359,6 +1359,7 @@ function ScoreLine({our,their,size=18,opponentColor}) {
     h("span",{style:{color:theirColor}},Number(their)));
 }
 function AppHeader({user,onLogout,onRefresh,notificationEnabled,notificationBusy,onEnableNotifications,showLiveNotifications=false}) {
+  const hasLiveNotifications = showLiveNotifications && !!window.LiveNotificationsButton;
   const video26 = HOME_LINKS.find(l => /26年度/.test(String(l.label || "")));
   const video25 = HOME_LINKS.find(l => /25年度/.test(String(l.label || "")));
   const topLinks = HOME_LINKS.filter(l => !/試合動画(25|26)年度/.test(String(l.label || "")));
@@ -1380,12 +1381,11 @@ function AppHeader({user,onLogout,onRefresh,notificationEnabled,notificationBusy
         h("div",{className:"header-user-name"},user.name),
         h("button",{onClick:onRefresh,className:"header-action header-refresh"},h(AppIcon,{name:"refresh",size:12}),"更新"),
         h("button",{onClick:onLogout,className:"header-action"},"ログアウト"))),
-    showLiveNotifications && window.LiveNotificationsButton && h("div",{className:"header-live-notice-row",style:{display:"flex",justifyContent:"flex-end",marginTop:12}},
-      h(window.LiveNotificationsButton,{})),
-    h("div",{className:"header-utilities"},
+    h("div",{className:"header-utilities",style:hasLiveNotifications?{display:"grid",gridTemplateColumns:"minmax(0, 1fr) auto",columnGap:8,marginTop:10,paddingTop:8}:undefined},
+      h("div",{className:"header-resource-links",style:{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"5px 10px",minWidth:0,width:hasLiveNotifications?"auto":"100%"}},
       topLinks.map(renderHeaderLink),
-      (video26 || video25) && h("div",{className:"video-switch"},
-        h("span",{className:"video-switch-label"},"MATCH VIDEO"),
+      (video26 || video25) && h("div",{className:"video-switch",style:hasLiveNotifications?{width:"100%",marginLeft:0}:undefined},
+        !hasLiveNotifications && h("span",{className:"video-switch-label"},"MATCH VIDEO"),
         video26 && h("a",{
           href:video26.url,
           target:"_blank",
@@ -1398,7 +1398,8 @@ function AppHeader({user,onLogout,onRefresh,notificationEnabled,notificationBusy
           rel:"noopener noreferrer",
           className:"video-link"
         },"25年度")
-      )));
+      )),
+      hasLiveNotifications && h(window.LiveNotificationsButton,{})));
 }
 
 function TacticalBoardModal({members=[],onClose}) {

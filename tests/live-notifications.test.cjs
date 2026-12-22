@@ -132,12 +132,14 @@ async function test(name,fn){await fn();console.log('OK '+name);count++;}
   await test('ホーム右上にだけボタンを描画し、一般メンバーにも表示する',()=>{
     const src=appSource.slice(appSource.indexOf('function AppHeader('),appSource.indexOf('function TacticalBoardModal('));
     const h=(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity).filter(v=>v!==false&&v!=null)});
-    const button=()=>{},ctx={h,HOME_LINKS:[],AppIcon:()=>{},window:{LiveNotificationsButton:button}};vm.runInNewContext(src,ctx);
+    const button=()=>{},ctx={h,HOME_LINKS:[{label:'チームHP',url:'https://example.test/hp'},{label:'インスタグラム',url:'https://example.test/instagram'},{label:'試合動画26年度',url:'https://example.test/26'},{label:'試合動画25年度',url:'https://example.test/25'}],AppIcon:()=>{},window:{LiveNotificationsButton:button}};vm.runInNewContext(src,ctx);
     const nodes=tree=>tree&&typeof tree==='object'?[tree,...tree.children.flatMap(nodes)]:[];
     for(const role of ['member','viewer','admin','super_admin']){
       const tree=ctx.AppHeader({user:{name:'会員',role},showLiveNotifications:true});
-      const row=nodes(tree).find(n=>n.props.className==='header-live-notice-row');
-      assert.ok(row);assert.equal(row.props.style.justifyContent,'flex-end');assert.ok(nodes(row).some(n=>n.type===button));
+      const row=nodes(tree).find(n=>n.props.className==='header-utilities');
+      assert.ok(row);assert.equal(row.props.style.display,'grid');assert.ok(row.children.some(n=>n.type===button));
+      assert.ok(!nodes(tree).some(n=>n.props.className==='header-live-notice-row'));
+      assert.equal(nodes(row).filter(n=>n.type==='a').length,4);
       assert.ok(!nodes(nodes(tree).find(n=>n.props.className==='header-user')).some(n=>n.type===button));
       assert.ok(!nodes(ctx.AppHeader({user:{name:'会員',role},showLiveNotifications:false})).some(n=>n.type===button));
     }
