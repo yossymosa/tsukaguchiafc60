@@ -96,6 +96,7 @@ button:active{transform:translateY(1px);}
 <div id="app"></div>
 <script src="/coach-voice.js?v=2"></script>
 <script src="/app-motion.js?v=2"></script>
+<script src="/live-notifications.js?v=1"></script>
 <script>
 const __bootRoot = document.getElementById("app");
 function __bootMessage(text){
@@ -1357,7 +1358,7 @@ function ScoreLine({our,their,size=18,opponentColor}) {
     h("span",{style:{color:"var(--muted-soft)",fontSize:size*0.7,margin:"0 3px"}},"-"),
     h("span",{style:{color:theirColor}},Number(their)));
 }
-function AppHeader({user,onLogout,onRefresh,notificationEnabled,notificationBusy,onEnableNotifications}) {
+function AppHeader({user,onLogout,onRefresh,notificationEnabled,notificationBusy,onEnableNotifications,showLiveNotifications=false}) {
   const video26 = HOME_LINKS.find(l => /26年度/.test(String(l.label || "")));
   const video25 = HOME_LINKS.find(l => /25年度/.test(String(l.label || "")));
   const topLinks = HOME_LINKS.filter(l => !/試合動画(25|26)年度/.test(String(l.label || "")));
@@ -1376,7 +1377,9 @@ function AppHeader({user,onLogout,onRefresh,notificationEnabled,notificationBusy
           h("div",{className:"brand-kicker"},"AMAGASAKI FOOTBALL CLUB"),
           h("div",{className:"brand-name"},"塚口AFC Jr"))),
       h("div",{className:"header-user"},
-        h("div",{className:"header-user-name"},user.name),
+        h("div",{style:{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:5,width:"100%"}},
+          h("div",{className:"header-user-name",style:{width:"auto",minWidth:0,flex:1}},user.name),
+          showLiveNotifications && window.LiveNotificationsButton && h(window.LiveNotificationsButton,{})),
         h("button",{onClick:onRefresh,className:"header-action header-refresh"},h(AppIcon,{name:"refresh",size:12}),"更新"),
         h("button",{onClick:onLogout,className:"header-action"},"ログアウト"))),
     h("div",{className:"header-utilities"},
@@ -12899,7 +12902,7 @@ function App() {
     loading && h(Loader,{msg:loadMsg}),
     h("div",{className:"page app-shell"},
       h("div",{className:"app-chrome",style:{position:"sticky",top:0,zIndex:1500,background:"#F4F6F8"}},
-        h(AppHeader,{user,onLogout:()=>saveUser(null),onRefresh:()=>load("更新中..."),notificationEnabled,notificationBusy,onEnableNotifications:handleEnableNotifications}),
+        h(AppHeader,{user,onLogout:()=>saveUser(null),onRefresh:()=>load("更新中..."),notificationEnabled,notificationBusy,onEnableNotifications:handleEnableNotifications,showLiveNotifications:tab==="home"}),
         h("nav",{className:"app-tabbar","aria-label":"メインメニュー",style:{"--active-tab":Math.max(0,TABS.findIndex(t=>t.k===tab)),"--tab-count":TABS.length}},
           h("span",{className:"app-tab-indicator","aria-hidden":"true"}),
           TABS.map(t=>h("button",{key:t.k,onClick:()=>safeSetTab(t.k),className:"app-tab"+(tab===t.k?" is-active":""),"aria-current":tab===t.k?"page":undefined},

@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/live-notifications.js",
+      "destination": "/live-notifications.js"
+    },
+    {
+      "source": "/live-push/sw.js",
+      "destination": "/live-push/sw.js"
+    },
+    {
       "source": "/timetree-view.js",
       "destination": "/timetree-view.js"
     },
