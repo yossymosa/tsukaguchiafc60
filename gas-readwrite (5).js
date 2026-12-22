@@ -627,8 +627,8 @@ function sheetToObjects(sheetName, map) {
         const key = map[h];
         if (key) {
           let v = r[i];
-          // エラー値（#N/A, #REF! 等）は空文字に
-          if (v instanceof Error || (typeof v === 'string' && v.startsWith('#'))) {
+          // セルのエラー値だけを除く。Markdownの見出し「# 試合分析」は文章として残す。
+          if (v instanceof Error || (typeof v === 'string' && /^#(?:N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!|ERROR!|SPILL!|CALC!|LOADING!)\s*$/i.test(v.trim()))) {
             v = "";
           } else if (v instanceof Date) {
             v = Utilities.formatDate(v, tz, "yyyy-MM-dd");

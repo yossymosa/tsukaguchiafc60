@@ -6,6 +6,22 @@ const source = fs.readFileSync(process.env.GAS_TEST_SOURCE || path.join(__dirnam
 
 const context = vm.createContext({});
 vm.runInContext(source, context);
+const markdown = "# 試合分析\n\n## 良かった点\n集中して守れた";
+const dataSheet = {
+  getLastRow: () => 3,
+  getLastColumn: () => 3,
+  getRange: (row) => ({getValues: () => row === 1
+    ? [["メモ", "AI試合分析", "備考"]]
+    : [["# 前の分析\n本文", markdown, "#N/A"], ["", "#REF!", "# チームメモ"]]})
+};
+context.getSheet = () => dataSheet;
+context.getSpreadsheetTimeZone = () => "Asia/Tokyo";
+const parsedRows = context.sheetToObjects("試合結果", {"メモ":"memo", "AI試合分析":"matchAnalysis", "備考":"note"});
+assert.equal(parsedRows[0].memo, "# 前の分析\n本文");
+assert.equal(parsedRows[0].matchAnalysis, markdown);
+assert.equal(parsedRows[0].note, "");
+assert.equal(parsedRows[1].matchAnalysis, "");
+assert.equal(parsedRows[1].note, "# チームメモ");
 for (const grade of ["1.2.4.5年", "４．５年", "ぷる、1.4年", "1-6年（自由参加）", "U-10"]) {
   assert.equal(context.includesFourthGrade(grade), true, grade);
 }
