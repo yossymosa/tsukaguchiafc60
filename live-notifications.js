@@ -98,9 +98,15 @@
     const registration = await getRegistration(false);
     const sub = registration && await registration.pushManager.getSubscription();
     if (sub) {
-      // Keep ON if the server cannot confirm removal; do not show a false success.
-      await api("unsubscribe", sub.toJSON());
-      await sub.unsubscribe().catch(() => false);
+      const subscription = sub.toJSON();
+      // Stop delivery on this device first, even if the registration server is offline.
+      await sub.unsubscribe();
+      if (await registration.pushManager.getSubscription()) {
+        throw new Error("この端末の配信通知を停止できませんでした。もう一度お試しください。");
+      }
+      writeReceipt("off");
+      // An invalidated endpoint cannot receive notifications. Stale server rows expire on delivery.
+      void api("unsubscribe", subscription).catch(() => {});
     }
     writeReceipt("off");
   }
@@ -133,9 +139,13 @@
           setMessage(wasEnabled ? "この端末の配信通知をOFFにしました。" : "配信通知をONにしました。スコアカメラから通知された試合の視聴リンクが届きます。");
         }
       } catch (error) {
-        if (alive.current) setMessage(error && error.name === "TimeoutError"
-          ? "通知の登録先に接続できませんでした。時間をおいてもう一度お試しください。"
-          : (error.message || "配信通知を変更できませんでした。"));
+        if (alive.current) {
+          const text = error && error.name === "TimeoutError"
+            ? "通知の登録先に接続できませんでした。時間をおいてもう一度お試しください。"
+            : (error.message || "配信通知を変更できませんでした。");
+          setMessage(text);
+          root.alert(text);
+        }
       } finally {
         lock.current = false;
         if (alive.current) setBusy(false);
@@ -153,11 +163,8 @@
         h("span", { style: { padding: "0 2px", fontSize: 9, letterSpacing: ".03em",
           color: enabled ? "#A7CDBD" : "#8FA4BC" } },
           busy ? "変更中…" : (checking ? "確認中…" : enabled ? "ON" : "OFF"))),
-      message && h("span", { role: "status", style: { position: "absolute", top: "calc(100% + 8px)", right: 0,
-        zIndex: 1510, width: "min(300px, calc(100vw - 32px))", padding: 12, background: "#fff", color: "#183A59",
-        border: "1px solid #DFE6EF", borderRadius: 10, fontSize: 12, fontWeight: 500, lineHeight: 1.7,
-        boxShadow: "0 4px 20px rgba(0,0,0,.16)", textAlign: "left" } }, message,
-        h("button", { type: "button", onClick: () => setMessage(""), style: { display: "block", margin: "8px 0 0 auto",
-          padding: "4px 8px", border: "1px solid #DFE6EF", borderRadius: 6, color: "#183A59", background: "#F7F9FC", fontSize: 11 } }, "閉じる")));
+      // Announce success to assistive technology without covering the main tabs.
+      message && h("span", { role: "status", style: { position: "absolute", width: 1, height: 1,
+        padding: 0, margin: -1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" } }, message));
   };
 })(window);

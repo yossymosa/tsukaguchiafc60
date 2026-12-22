@@ -12,12 +12,12 @@ const bytes = new Uint8Array(65).fill(1);
 const key = Buffer.from(bytes).toString('base64url');
 const endpoint = 'https://web.push.apple.com/test-live-endpoint';
 const jsonSub = {endpoint, keys:{p256dh:key, auth:Buffer.alloc(16, 2).toString('base64url')}};
-function client({permission='granted', apple=false, installed=true, fail='', staleKey=false, swFails=false}={}) {
-  const calls=[], storage=new Map(), hooks=[], effects=[];let cursor=0, tree, current=null;
+function client({permission='granted', apple=false, installed=true, fail='', staleKey=false, swFails=false, stopFails=false, stopKeepsSubscription=false}={}) {
+  const calls=[], alerts=[], storage=new Map(), hooks=[], effects=[];let cursor=0, tree, current=null;
   const old={endpoint:'https://fcm.googleapis.com/root-notices',unsubscribe:async()=>{throw new Error('Root notifications must not be removed');}};
   const rootReg={scope:'https://afc.example/',pushManager:{getSubscription:async()=>old}};
   const makeSub=()=>({endpoint,options:{applicationServerKey:staleKey?new Uint8Array(65).fill(9).buffer:bytes.buffer},
-    toJSON:()=>jsonSub, unsubscribe:async()=>{calls.push('unsubscribe-browser');current=null;return true;}});
+    toJSON:()=>jsonSub, unsubscribe:async()=>{calls.push('unsubscribe-browser');if(stopFails)throw new Error('device stop failed');if(!stopKeepsSubscription)current=null;return !stopKeepsSubscription;}});
   const liveReg={scope:'https://afc.example/live-push/',active:{},pushManager:{
     getSubscription:async()=>current,
     subscribe:async options=>{calls.push('subscribe-browser');assert.equal(options.userVisibleOnly,true);current=makeSub();return current;}
@@ -27,7 +27,7 @@ function client({permission='granted', apple=false, installed=true, fail='', sta
     serviceWorker:{getRegistrations:async()=>{calls.push('registrations');return regs;},
       register:async(script,options)=>{calls.push('register');assert.equal(script,'/live-push/sw.js?v=1');assert.equal(options.scope,'/live-push/');if(swFails)throw new Error('SW failed');regs.push(liveReg);return liveReg;}}};
   const Notification={permission,requestPermission:async()=>{calls.push('permission');Notification.permission=permission==='default'?'granted':permission;return Notification.permission;}};
-  const window={isSecureContext:true,location:{origin:'https://afc.example'},Notification,PushManager:function(){},
+  const window={isSecureContext:true,location:{origin:'https://afc.example'},Notification,PushManager:function(){},alert:text=>alerts.push(text),
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v)},matchMedia:()=>({matches:installed}),
     fetch:async(_url,options)=>{const body=options.body?JSON.parse(options.body):null;calls.push(body?.action||'key');
       const failed=body?.action===fail;return {ok:!failed,json:async()=>body?(failed?{error:'server failed'}:{ok:true}):{key}};},
@@ -43,7 +43,7 @@ function client({permission='granted', apple=false, installed=true, fail='', sta
   const settle=async()=>{for(let i=0;i<25;i++)await Promise.resolve();render();};
   const button=()=>nodes().find(n=>n.props.className==='header-action header-live-notifications');
   render();
-  return {api:window.AFCLiveNotifications,calls,storage,regs,liveReg,rootReg,render,settle,button,text,
+  return {api:window.AFCLiveNotifications,calls,alerts,storage,regs,liveReg,rootReg,render,settle,button,text,nodes,
     fail:value=>fail=value,seed(){current=makeSub();if(!regs.includes(liveReg))regs.push(liveReg);},notification:Notification};
 }
 async function apiCall({method='POST',body={action:'subscribe',subscription:jsonSub},upstreamFail=false,badKey=false,headers={}}={}) {
@@ -79,10 +79,27 @@ async function test(name,fn){await fn();console.log('OK '+name);count++;}
     const f=client();await f.api.subscribe();assert.equal(await f.api.status(),true);await f.api.unsubscribe();
     assert.equal(await f.api.status(),false);assert.ok(f.regs.includes(f.rootReg));assert.ok(f.calls.includes('unsubscribe-browser'));
   });
-  await test('解除が通信エラーならONのままで再操作できる',async()=>{
+  await test('解除APIが通信エラーでも端末の受信停止を確認してOFFにする',async()=>{
     const f=client();await f.settle();await f.button().props.onClick();f.render();f.fail('unsubscribe');
-    await f.button().props.onClick();f.render();assert.equal(f.button().props['aria-pressed'],true);assert.equal(f.button().props.disabled,false);
-    assert.ok(f.text().includes('server failed'));assert.ok(!f.calls.includes('unsubscribe-browser'));
+    await f.button().props.onClick();f.render();assert.equal(f.button().props['aria-pressed'],false);assert.equal(f.button().props.disabled,false);
+    assert.ok(f.calls.includes('unsubscribe-browser'));assert.equal(await f.api.status(),false);assert.equal(f.alerts.length,0);
+    assert.ok(f.calls.indexOf('unsubscribe-browser')<f.calls.indexOf('unsubscribe'));
+  });
+  await test('端末側の受信停止に失敗したらONのままエラーを表示する',async()=>{
+    for(const options of [{stopFails:true},{stopKeepsSubscription:true}]){
+      const f=client(options);await f.settle();await f.button().props.onClick();f.render();
+      await f.button().props.onClick();f.render();assert.equal(f.button().props['aria-pressed'],true);
+      assert.equal(f.alerts.length,1);assert.equal(await f.api.status(),true);
+    }
+  });
+  await test('ONとOFFの成功メッセージがメインタブを覆う白い帯にならない',async()=>{
+    const f=client();await f.settle();
+    for(let i=0;i<2;i++){
+      await f.button().props.onClick();f.render();const note=f.nodes().find(n=>n.props.role==='status');
+      assert.ok(note);assert.equal(note.props.style.width,1);assert.equal(note.props.style.height,1);
+      assert.equal(note.props.style.overflow,'hidden');assert.equal(note.props.style.background,undefined);
+    }
+    assert.equal(f.button().props['aria-pressed'],false);assert.equal(f.alerts.length,0);
   });
   await test('連打でも同じ登録を重複させない',async()=>{
     const f=client();await f.settle();const action=f.button().props.onClick;await Promise.all([action(),action()]);
@@ -104,6 +121,7 @@ async function test(name,fn){await fn();console.log('OK '+name);count++;}
   });
   await test('解除と公開鍵APIが成功し、上流エラーは成功として返さない',async()=>{
     const off=await apiCall({body:{action:'unsubscribe',subscription:jsonSub}});assert.equal(off.result.code,200);assert.ok(off.calls[0].url.endsWith('/unsubscribe'));
+    assert.deepEqual(JSON.parse(off.calls[0].options.body),{endpoint,keys:jsonSub.keys,expirationTime:null});
     const get=await apiCall({method:'GET'});assert.deepEqual(get.result.body,{key});assert.equal(get.calls[0].url,'https://afc-live-notify.vercel.app/api/key');
     assert.equal((await apiCall({upstreamFail:true})).result.code,502);assert.equal((await apiCall({method:'GET',badKey:true})).result.code,502);
   });
@@ -111,6 +129,7 @@ async function test(name,fn){await fn();console.log('OK '+name);count++;}
     for(const body of [{action:'notify',subscription:jsonSub},{action:'subscribe',subscription:{...jsonSub,endpoint:'https://evil.example/push'}},
       {action:'subscribe',subscription:{...jsonSub,endpoint:'http://web.push.apple.com/x'}},
       {action:'subscribe',subscription:{...jsonSub,keys:{p256dh:'x',auth:'y'}}},
+      {action:'unsubscribe',subscription:{endpoint}},
       {action:'unsubscribe',subscription:jsonSub,extra:'x'.repeat(9000)},'broken']){
       const f=await apiCall({body});assert.equal(f.result.code,400);assert.equal(f.calls.length,0);
     }

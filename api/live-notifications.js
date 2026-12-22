@@ -33,7 +33,8 @@ module.exports = async function handler(req, res) {
     const sub = body.subscription;
     if (!sub || !validEndpoint(sub.endpoint)) return res.status(400).json({ error: "通知の接続先が不正です。" });
     const clean = { endpoint: sub.endpoint };
-    if (body.action === "subscribe") {
+    // The upstream unsubscribe API validates the full subscription, including both keys.
+    if (body.action === "subscribe" || body.action === "unsubscribe") {
       const keys = sub.keys || {};
       if (!/^[A-Za-z0-9_-]{87}=?$/.test(keys.p256dh || "") || !/^[A-Za-z0-9_-]{22}={0,2}$/.test(keys.auth || "")) {
         return res.status(400).json({ error: "通知登録の鍵を確認できませんでした。" });
