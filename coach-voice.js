@@ -6,9 +6,9 @@
   const MAX_BYTES = 8 * 1024 * 1024;
   const MAX_SECONDS = 600;
   const labels = ["ハーフタイム","試合前","試合後","その他"];
-  const box = {background:"#fff",border:"1px solid #D8E0E8",borderTop:"3px solid #1D4E89",borderRadius:8,padding:16,marginBottom:12,fontSize:13,minWidth:0,maxWidth:"100%",boxSizing:"border-box",overflowWrap:"anywhere"};
-  const button = {width:"100%",minWidth:0,minHeight:48,padding:"12px 14px",border:"1px solid #1D4E89",borderRadius:6,background:"#fff",color:"#1D4E89",fontSize:14,fontWeight:800,lineHeight:1.6,whiteSpace:"normal",cursor:"pointer",touchAction:"manipulation"};
-  const input = {width:"100%",minWidth:0,boxSizing:"border-box",padding:10,border:"1px solid #CBD5E1",borderRadius:6,fontSize:16,lineHeight:1.7,fontFamily:"inherit",background:"#fff",color:"#102A43"};
+  const box = {background:"#fff",border:"1px solid #D8E0E8",borderTop:"3px solid #1D4E89",borderRadius:2,padding:16,marginBottom:12,fontSize:13,minWidth:0,maxWidth:"100%",boxSizing:"border-box",overflowWrap:"anywhere"};
+  const button = {width:"100%",minWidth:0,minHeight:48,padding:"12px 14px",border:"1px solid #1D4E89",borderRadius:2,background:"#fff",color:"#1D4E89",fontSize:14,fontWeight:700,lineHeight:1.6,whiteSpace:"normal",cursor:"pointer",touchAction:"manipulation"};
+  const input = {width:"100%",minWidth:0,boxSizing:"border-box",padding:10,border:"1px solid #CBD5E1",borderRadius:2,fontSize:16,lineHeight:1.7,fontFamily:"inherit",background:"#fff",color:"#102A43"};
   const audioStyle = {display:"block",width:"100%",minWidth:0,maxWidth:"100%",height:48,margin:"8px 0 14px"};
   const time = seconds => Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0");
   const uid = () => window.crypto.randomUUID ? window.crypto.randomUUID() : Array.from(window.crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,"0")).join("");
@@ -253,33 +253,33 @@
     return h("section",{style:box,"aria-label":"管理者限定の指導録音","data-no-tab-swipe":"true"},
       h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:8}},
         h("strong",{style:{color:"#102A43",fontSize:15}},"🎙 指導の録音メモ"),
-        h("span",{style:{flexShrink:0,fontSize:11,fontWeight:800,color:"#1D4E89",background:"#EDF3FA",padding:"4px 8px",borderRadius:4}},"管理者限定")),
+        h("span",{style:{flexShrink:0,fontSize:11,fontWeight:700,color:"#1D4E89",background:"#EDF3FA",padding:"4px 8px",borderRadius:2}},"管理者限定")),
       h("p",{style:{fontSize:12,color:"#64748B",lineHeight:1.8,margin:"0 0 14px"}},"ハーフタイムの指導を音声で記録。内容を確認して、保存するか選べます。"),
       h("div",{style:{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:4,marginBottom:16},"aria-label":"録音の手順"},
-        ["1 録音","2 内容を確認","3 保存"].map((text,index)=>h("div",{key:text,style:{padding:"8px 2px",textAlign:"center",fontSize:12,fontWeight:800,borderRadius:4,background:(index===(draft?1:0)?"#EDF3FA":"#F8FAFC"),color:index===(draft?1:0)?"#1D4E89":"#64748B"}},text))),
-      error&&h("div",{role:"alert",style:{padding:10,marginBottom:10,borderRadius:6,background:"#FEF2F2",color:"#9B2929",lineHeight:1.7,overflowWrap:"anywhere"}},error),
-      message&&h("div",{role:"status",style:{padding:10,marginBottom:10,borderRadius:6,background:"#F0F7F3",color:"#285F44",lineHeight:1.7}},message),
-      !token&&h("form",{onSubmit:unlock,style:{padding:12,background:"#F8FAFC",borderRadius:6,marginBottom:12}},
-        h("label",{},h("span",{style:{display:"block",fontWeight:800,marginBottom:6}},"管理者の本人確認"),
+        ["1 録音","2 内容を確認","3 保存"].map((text,index)=>h("div",{key:text,style:{padding:"8px 2px",textAlign:"center",fontSize:12,fontWeight:700,borderRadius:2,background:(index===(draft?1:0)?"#EDF3FA":"#F8FAFC"),color:index===(draft?1:0)?"#1D4E89":"#64748B"}},text))),
+      error&&h("div",{role:"alert",style:{padding:10,marginBottom:10,borderRadius:2,background:"#F9F4F3",color:"#9B2929",lineHeight:1.7,overflowWrap:"anywhere"}},error),
+      message&&h("div",{role:"status",style:{padding:10,marginBottom:10,borderRadius:2,background:"#F0F7F3",color:"#285F44",lineHeight:1.7}},message),
+      !token&&h("form",{onSubmit:unlock,style:{padding:12,background:"#F8FAFC",borderRadius:2,marginBottom:12}},
+        h("label",{},h("span",{style:{display:"block",fontWeight:700,marginBottom:6}},"管理者の本人確認"),
           h("span",{style:{display:"block",fontSize:12,color:"#64748B",marginBottom:8}},"指導記録を開くには、ログイン中のアカウントのパスワードを入力してください。"),
           h("input",{type:"password",value:password,onInput:event=>setPassword(event.target.value),autoComplete:"current-password",required:true,style:input})),
         h("button",{type:"submit",disabled:unlocking||!password,style:{...button,marginTop:8}},unlocking?"確認中…":"確認して開く")),
       token&&canWrite&&!draft&&h("div",{},
-        h("label",{style:{display:"block",marginBottom:10}},h("span",{style:{display:"block",fontSize:12,fontWeight:800,marginBottom:6}},"録音する場面"),
+        h("label",{style:{display:"block",marginBottom:10}},h("span",{style:{display:"block",fontSize:12,fontWeight:700,marginBottom:6}},"録音する場面"),
           h("select",{value:label,onChange:event=>setLabel(event.target.value),disabled:busy,style:input},labels.map(value=>h("option",{key:value,value},value)))),
         phase==="recording"
-          ?h("div",{style:{padding:14,border:"1px solid #FECACA",background:"#FFF7F7",borderRadius:8}},h("div",{role:"status",style:{textAlign:"center",color:"#A52A2A",fontSize:28,fontWeight:900,marginBottom:14,fontVariantNumeric:"tabular-nums"}},"● 録音中 ",time(elapsed)),
+          ?h("div",{style:{padding:14,border:"1px solid #FECACA",background:"#FFF7F7",borderRadius:2}},h("div",{role:"status",style:{textAlign:"center",color:"#A52A2A",fontSize:28,fontWeight:700,marginBottom:14,fontVariantNumeric:"tabular-nums"}},"● 録音中 ",time(elapsed)),
             action("■ 停止して文字起こし・要約",stopRecording,false,true),
             h("p",{style:{fontSize:12,color:"#64748B",lineHeight:1.7}},"録音中はこの画面を開いたままにしてください。最長10分で自動停止します。"))
           :action(phase==="starting"?"マイクを準備中…":phase==="stopping"?"録音を停止中…":"🎙 録音を開始",startRecording,busy||loadingNotes,true),
         h("p",{style:{fontSize:11,color:"#64748B",lineHeight:1.8,margin:"10px 0 0"}},"停止後にAIで文字起こし・要約します。最長10分・8MB。保存前に画面を閉じると録音は消えます。")),
-      draft&&h("div",{ref:draftPanel,style:{minWidth:0,scrollMarginTop:220,border:"1px solid #B9CDE3",background:"#F8FAFC",borderRadius:6,padding:12,marginBottom:12}},
-        h("div",{style:{display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:8,fontWeight:800,marginBottom:10}},h("span",{},draft.label," / ",time(draft.durationSec)),h("span",{style:{color:"#946200"}},draft.saved?"文字起こしを編集中":"未保存")),
+      draft&&h("div",{ref:draftPanel,style:{minWidth:0,scrollMarginTop:220,border:"1px solid #B9CDE3",background:"#F8FAFC",borderRadius:2,padding:12,marginBottom:12}},
+        h("div",{style:{display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:8,fontWeight:700,marginBottom:10}},h("span",{},draft.label," / ",time(draft.durationSec)),h("span",{style:{color:"#946200"}},draft.saved?"文字起こしを編集中":"未保存")),
         h("audio",{controls:true,preload:"metadata",src:draft.audioUrl,style:audioStyle,"aria-label":"確認中の指導録音"}),
-        phase==="analyzing"&&h("div",{role:"status",style:{color:"#1D4E89",fontWeight:800,padding:"10px 0"}},"音声を文字起こし・要約しています…"),
-        h("label",{style:{display:"block",marginBottom:12}},h("span",{style:{display:"block",fontWeight:800,marginBottom:6}},"要約（編集できます）"),
+        phase==="analyzing"&&h("div",{role:"status",style:{color:"#1D4E89",fontWeight:700,padding:"10px 0"}},"音声を文字起こし・要約しています…"),
+        h("label",{style:{display:"block",marginBottom:12}},h("span",{style:{display:"block",fontWeight:700,marginBottom:6}},"要約（編集できます）"),
           h("textarea",{value:draft.summary,onInput:event=>editDraft("summary",event.target.value),rows:4,maxLength:12000,disabled:busy||saveUncertain,style:input,placeholder:"文字起こしが終わると要約が表示されます"})),
-        h("details",{open:!draft.summary},h("summary",{style:{fontWeight:800,cursor:"pointer",padding:"6px 0"}},"文字起こしを確認・編集"),
+        h("details",{open:!draft.summary},h("summary",{style:{fontWeight:700,cursor:"pointer",padding:"6px 0"}},"文字起こしを確認・編集"),
           h("textarea",{"aria-label":"指導録音の文字起こし",value:draft.transcript,onInput:event=>editDraft("transcript",event.target.value),rows:8,maxLength:40000,disabled:busy||saveUncertain,style:input})),
         saveUncertain&&h("p",{role:"status",style:{color:"#946200",lineHeight:1.7}},"保存結果が未確認です。「保存を再確認」で確認できます。同じ記録が二重に保存されることはありません。"),
         !draft.saved&&!draft.summary&&phase!=="analyzing"&&h("p",{style:{fontSize:12,color:"#475569",lineHeight:1.8,marginTop:12}},"文字起こしは後からでもできます。まず録音音声だけ保存できます。"),
@@ -293,7 +293,7 @@
           action(loadingNotes?"読込中…":"更新",loadNotes,loadingNotes||busy,false,{width:"auto",minHeight:44,padding:"8px 14px",fontSize:12,flexShrink:0})),
         !notes.length&&!loadingNotes&&h("p",{style:{color:"#64748B",fontSize:12}},"この試合の指導記録はまだありません。"),
         notes.map(note=>h("details",{key:note.id,style:{padding:"10px 0",borderBottom:"1px solid #E2E8F0"}},
-          h("summary",{style:{cursor:"pointer",fontWeight:800,lineHeight:1.8}},note.label," / ",time(Number(note.durationSec)||0),"　",new Date(note.createdAt).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})),
+          h("summary",{style:{cursor:"pointer",fontWeight:700,lineHeight:1.8}},note.label," / ",time(Number(note.durationSec)||0),"　",new Date(note.createdAt).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})),
           h("div",{style:{fontSize:11,color:"#64748B",margin:"6px 0"}},"記録者: ",note.createdByName||"管理者"),
           h("div",{style:{whiteSpace:"pre-wrap",lineHeight:1.8,marginBottom:10,overflowWrap:"anywhere"}},note.summary),
           h("details",{},h("summary",{style:{cursor:"pointer",fontSize:12,padding:"6px 0"}},"文字起こし全文"),h("div",{style:{whiteSpace:"pre-wrap",lineHeight:1.8,overflowWrap:"anywhere"}},note.transcript)),

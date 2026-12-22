@@ -156,7 +156,7 @@
         disabled: checking || busy, "aria-pressed": enabled, "aria-busy": checking || busy,
         "aria-label": enabled ? "Live配信通知をOFFにする" : "Live配信通知をONにする",
         style: { padding: "4px 2px", minHeight: 44, gap: 6, fontSize: 11, fontWeight: 600,
-          background: "transparent", color: enabled ? "#A7CDBD" : "#B3C3D5", border: "none", borderRadius: 4, boxShadow: "none" } },
+          background: "transparent", color: enabled ? "#A7CDBD" : "#B3C3D5", border: "none", borderRadius: 2, boxShadow: "none" } },
         h("svg", { width: 13, height: 13, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, "aria-hidden": "true" },
           h("path", { d: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" })),
         h("span", {}, "Live配信通知"),
