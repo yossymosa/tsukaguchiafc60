@@ -3926,13 +3926,6 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
     headerBlock,
     h("div",{style:{padding:"8px 16px 0"}},
       scoreboardBlock,
-      pkSummaryBlock,
-      h("div",{className:"match-section",style:{background:"#fff",borderRadius:8,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8"}},
-        h("div",{className:"match-section-heading",style:{fontSize:15,fontWeight:800,color:"var(--navy)",marginBottom:6}},"試合のメモ"),
-        isAdmin&&h("p",{style:{fontSize:12,color:"var(--muted)",marginBottom:8}},"このメモはメンバーにも表示されます。"),
-        isAdmin
-          ? h("textarea",{value:matchMemo,onChange:e=>setMatchMemo(e.target.value),rows:3,placeholder:"この試合の補足メモを入力",style:{...css.inp,width:"100%",fontSize:16,resize:"vertical"}})
-          : h("div",{style:{color:"var(--muted)",lineHeight:1.7,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}},legacyAnalysis?"試合分析欄に表示しています":matchMemo||"メモなし")),
       (displayedAnalysis || (isAdmin&&canWrite))&&h("div",{className:"match-section",style:{background:"#fff",borderRadius:8,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8"}},
         h("details",{},
           h("summary",{style:{cursor:"pointer",fontSize:15,fontWeight:800,color:"var(--navy)"}},displayedAnalysis?"AI試合分析を見る":"AI試合分析を追加"),
@@ -3948,6 +3941,7 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
             h("div",{style:{display:"flex",gap:8,marginTop:8}},
               h("button",{type:"button",disabled:analysisSaving,onClick:saveMatchAnalysis,style:{...css.bO,padding:"8px 14px",fontSize:12}},analysisSaving?"保存中...":"分析を保存"),
               h("button",{type:"button",disabled:analysisSaving,onClick:()=>{setAnalysisDraft(analysisSaved);setAnalysisEditing(false);setAnalysisError("");},style:{...css.bG,padding:"8px 14px",fontSize:12}},"キャンセル"))))),
+      pkSummaryBlock,
       isAdmin&&COACH_VOICE_NOTES_VISIBLE&&window.CoachVoiceNotes&&h(window.CoachVoiceNotes,{key:String(match.id)+"|"+String(user?.id),match,user,api,canWrite,leaveGuardRef:coachVoiceLeaveGuard}),
       matchStatusBlock,
       matchStatsBlock,
@@ -4010,6 +4004,13 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
         ),
       ),
 
+      formationBlock,
+      h("div",{className:"match-section",style:{background:"#fff",borderRadius:8,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8"}},
+        h("div",{className:"match-section-heading",style:{fontSize:15,fontWeight:800,color:"var(--navy)",marginBottom:6}},"試合のメモ"),
+        isAdmin&&h("p",{style:{fontSize:12,color:"var(--muted)",marginBottom:8}},"このメモはメンバーにも表示されます。"),
+        isAdmin
+          ? h("textarea",{value:matchMemo,onChange:e=>setMatchMemo(e.target.value),rows:3,placeholder:"この試合の補足メモを入力",style:{...css.inp,width:"100%",fontSize:16,resize:"vertical"}})
+          : h("div",{style:{color:"var(--muted)",lineHeight:1.7,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}},legacyAnalysis?"試合分析欄に表示しています":matchMemo||"メモなし")),
       isAdmin&&h("button",{
         onClick:()=>{if(coachVoiceLeaveGuard.current())save();},
         disabled:loading,
@@ -4024,8 +4025,7 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
           }catch(e){}
         },
         style:{width:"100%",padding:"10px 12px",fontSize:12,fontWeight:800,marginBottom:10,borderRadius:6,border:"1px solid #B8C6D5",background:"#fff",color:"var(--navy)",cursor:"pointer"}
-       },"↑ 試合上部へ戻る"),
-      formationBlock)),
+       },"↑ 試合上部へ戻る"))),
 
     modal==="clockInput"&&h(Modal,{title:"タイマーの時間を指定",onClose:()=>setModal(null)},
       h("div",{style:{fontSize:12,color:"var(--muted)",lineHeight:1.6,marginBottom:12}},currentClockHalf+"の開始からの時間を入力してください。"),
