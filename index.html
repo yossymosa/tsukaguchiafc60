@@ -96,7 +96,7 @@ button:active{transform:translateY(1px);}
 <div id="app"></div>
 <script src="/coach-voice.js?v=2"></script>
 <script src="/app-motion.js?v=2"></script>
-<script src="/live-notifications.js?v=1"></script>
+<script src="/live-notifications.js?v=2"></script>
 <script>
 const __bootRoot = document.getElementById("app");
 function __bootMessage(text){
@@ -1377,11 +1377,11 @@ function AppHeader({user,onLogout,onRefresh,notificationEnabled,notificationBusy
           h("div",{className:"brand-kicker"},"AMAGASAKI FOOTBALL CLUB"),
           h("div",{className:"brand-name"},"塚口AFC Jr"))),
       h("div",{className:"header-user"},
-        h("div",{style:{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:5,width:"100%"}},
-          h("div",{className:"header-user-name",style:{width:"auto",minWidth:0,flex:1}},user.name),
-          showLiveNotifications && window.LiveNotificationsButton && h(window.LiveNotificationsButton,{})),
+        h("div",{className:"header-user-name"},user.name),
         h("button",{onClick:onRefresh,className:"header-action header-refresh"},h(AppIcon,{name:"refresh",size:12}),"更新"),
         h("button",{onClick:onLogout,className:"header-action"},"ログアウト"))),
+    showLiveNotifications && window.LiveNotificationsButton && h("div",{className:"header-live-notice-row",style:{display:"flex",justifyContent:"flex-end",marginTop:12}},
+      h(window.LiveNotificationsButton,{})),
     h("div",{className:"header-utilities"},
       topLinks.map(renderHeaderLink),
       (video26 || video25) && h("div",{className:"video-switch"},

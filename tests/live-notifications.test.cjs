@@ -57,7 +57,8 @@ async function test(name,fn){await fn();console.log('OK '+name);count++;}
 (async()=>{
   await test('表示だけでは購読を作らず、配信通知ONをサーバー登録後だけ表示する',async()=>{
     const f=client();await f.settle();assert.deepEqual(f.calls,['registrations']);assert.equal(f.button().props['aria-pressed'],false);
-    await f.button().props.onClick();f.render();assert.equal(f.button().props['aria-pressed'],true);assert.ok(f.text().includes('配信通知 ON'));
+    assert.ok(f.text().includes('Live配信通知'));assert.ok(f.text().includes('OFF'));assert.ok(f.button().props.style.minHeight>=44);
+    await f.button().props.onClick();f.render();assert.equal(f.button().props['aria-pressed'],true);assert.ok(f.text().includes('Live配信通知ON'));
     assert.deepEqual(f.calls.slice(-4),['registrations','register','subscribe-browser','subscribe']);assert.equal(await f.api.status(),true);
   });
   await test('iOSの許可要求を非同期の通信より先に行う',async()=>{
@@ -134,7 +135,10 @@ async function test(name,fn){await fn();console.log('OK '+name);count++;}
     const button=()=>{},ctx={h,HOME_LINKS:[],AppIcon:()=>{},window:{LiveNotificationsButton:button}};vm.runInNewContext(src,ctx);
     const nodes=tree=>tree&&typeof tree==='object'?[tree,...tree.children.flatMap(nodes)]:[];
     for(const role of ['member','viewer','admin','super_admin']){
-      assert.ok(nodes(ctx.AppHeader({user:{name:'会員',role},showLiveNotifications:true})).some(n=>n.type===button));
+      const tree=ctx.AppHeader({user:{name:'会員',role},showLiveNotifications:true});
+      const row=nodes(tree).find(n=>n.props.className==='header-live-notice-row');
+      assert.ok(row);assert.equal(row.props.style.justifyContent,'flex-end');assert.ok(nodes(row).some(n=>n.type===button));
+      assert.ok(!nodes(nodes(tree).find(n=>n.props.className==='header-user')).some(n=>n.type===button));
       assert.ok(!nodes(ctx.AppHeader({user:{name:'会員',role},showLiveNotifications:false})).some(n=>n.type===button));
     }
     assert.ok(appSource.includes('showLiveNotifications:tab==="home"'));
