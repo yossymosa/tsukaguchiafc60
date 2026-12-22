@@ -9088,7 +9088,7 @@ function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Pr
   const getImportRowUiKey=(row,i)=>String((row&&row.importKey)||"")+"#"+String(i);
   const buildImportCheckMap=(rows,checked)=>{
     const out={};
-    (Array.isArray(rows)?rows:[]).forEach((r,i)=>{ out[getImportRowUiKey(r,i)] = !!checked; });
+    (Array.isArray(rows)?rows:[]).forEach((r,i)=>{ out[getImportRowUiKey(r,i)] = !!checked && (importMode!=="practice" || !!String(r?.grade||"").trim()); });
     return out;
   };
   const fetchImportPreview=async()=>{
@@ -9391,7 +9391,7 @@ function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Pr
         h("button",{onClick:fetchImportPreview,disabled:importBusy,style:{...css.bG,opacity:importBusy?0.6:1}},
           importBusy?"取得中...":"取り込み候補を取得"),
         importMode==="practice"&&h("div",{style:{fontSize:11,color:"var(--muted)",background:"#F8FAFC",borderRadius:8,padding:"8px 10px",lineHeight:1.5}},
-          `対象: ${importForm.year}年${importForm.month}月の4年生（U10を含む）の練習だけ。前年・翌年の同月情報は除外し、PDF・画像の資料も一緒に取り込みます。候補は未選択で表示されます。`),
+          `対象: ${importForm.year}年${importForm.month}月の4年生（U10を含む）の練習。学年未記載の練習も候補に表示します。4年生の予定か確認して個別に選んでください。候補は未選択で表示されます。`),
         importMode==="match"&&h("div",{style:{fontSize:11,color:"var(--muted)",background:"#F8FAFC",borderRadius:8,padding:"8px 10px",lineHeight:1.5}},
           `対象: ${importForm.year}年${importForm.month}月の4年生（U10を含む）の試合だけ。前年・翌年の同月情報は除外し、PDF・画像の資料も一緒に取り込みます。`),
         importRows.length>0
@@ -9399,7 +9399,7 @@ function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Pr
               h("div",{style:{fontSize:12,fontWeight:800,color:"#334155",marginBottom:6}},
                 `取り込み候補 ${importRows.length}件`),
               h("div",{style:{display:"flex",gap:8,marginBottom:8}},
-                h("button",{onClick:()=>setImportChecks(buildImportCheckMap(importRows,true)),disabled:importBusy,style:{...css.bG,padding:"6px 10px",fontSize:11}},"全てチェック"),
+                h("button",{onClick:()=>setImportChecks(buildImportCheckMap(importRows,true)),disabled:importBusy,style:{...css.bG,padding:"6px 10px",fontSize:11}},importMode==="practice"?"4年生をチェック":"全てチェック"),
                 h("button",{onClick:()=>setImportChecks(buildImportCheckMap(importRows,false)),disabled:importBusy,style:{...css.bG,padding:"6px 10px",fontSize:11}},"全て外す")),
               h("div",{style:{maxHeight:280,overflow:"auto",border:"1px solid #E2E8F0",borderRadius:10,padding:8,background:"#F8FAFC"}},
                 importRows.map((r,i)=>{
@@ -9414,7 +9414,8 @@ function CalTab({schedules,results,isAdmin,onGoToDay,onAddSchedule,onImportFc2Pr
                       h("div",{style:{fontSize:12,fontWeight:800,color:"var(--ink)"}},
                         `${fmt(r.dateOnly||r.date).m}/${fmt(r.dateOnly||r.date).d} ${r.title||"練習"}`),
                        h("div",{style:{fontSize:11,color:"#475569",marginTop:2}},
-                        `${importMode==="match"?importTypeLabel:(r.parsedTime||r.timeLabel||importTypeLabel)}${r.location?" / "+r.location:""}${Array.isArray(r.attachments)&&r.attachments.length?" / 資料 "+r.attachments.length+"件":""}`)));
+                        `${importMode==="match"?importTypeLabel:(r.parsedTime||r.timeLabel||importTypeLabel)}${r.location?" / "+r.location:""}${Array.isArray(r.attachments)&&r.attachments.length?" / 資料 "+r.attachments.length+"件":""}`),
+                      importMode==="practice"&&!String(r.grade||"").trim()&&h("div",{style:{fontSize:11,color:"#B45309",fontWeight:700,marginTop:3}},"学年未記載：4年生の予定か確認",r.note?" / 備考: "+r.note:"")));
                 })),
               h("button",{onClick:runImportFromPreview,disabled:importBusy||selectedImportCount===0,style:{...css.bS,marginTop:10,opacity:importBusy||selectedImportCount===0?0.6:1}},
                 importBusy?"取り込み中...":`選択した ${selectedImportCount} 件を取り込む`))

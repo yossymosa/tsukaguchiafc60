@@ -35,6 +35,18 @@ const html = `<h2>2026年12月活動スケジュール表</h2><table>${row("12",
 const found = context.extractFc2Rows(html, 2026, 12, "http://afcjr.web.fc2.com/")
   .filter(r => context.isFc2RequestedMonth(r, 2026, 12) && context.includesFourthGrade(r.grade));
 assert.deepEqual(Array.from(found, r => [r.date, r.type]), [["2026-12-05", "practice"], ["2026-12-12", "training"]]);
+const yearBoundaryHtml = `<h2>2026年12月活動スケジュール表</h2><table>${row("12", "19", "県大会", "4年")}${row("1", "8", "ナイター練習", "4年")}${row("", "9", "カップ戦", "4年")}</table>`+
+  `<h2>2026年1月活動スケジュール表</h2><table>${row("1", "9", "前年のカップ戦", "4年")}</table>`;
+const boundary = context.extractFc2Rows(yearBoundaryHtml, 2027, 1, "http://afcjr.web.fc2.com/");
+assert.deepEqual(Array.from(boundary, r => r.date), ["2026-12-19", "2027-01-08", "2027-01-09", "2026-01-09"]);
+assert.deepEqual(Array.from(boundary.filter(r => context.isFc2RequestedMonth(r, 2027, 1)), r => r.date), ["2027-01-08", "2027-01-09"]);
+const unknownGradeHtml = `<h2>2027年1月活動スケジュール表</h2><table>${row("1", "8", "ナイター練習", "")}${row("", "9", "練習", "5年")}${row("", "10", "練習", "4年")}${row("", "16", "カップ戦", "")}</table>`;
+context.UrlFetchApp = {fetch: () => ({getResponseCode: () => 200})};
+context.decodeFc2Html = () => unknownGradeHtml;
+const uncertain = context.previewFc2Schedule("http://afcjr.web.fc2.com/", 2027, 1, "practice");
+assert.deepEqual(Array.from(uncertain.items, r => r.date), ["2027-01-08", "2027-01-10"]);
+assert.equal(uncertain.items[0].grade, "");
+assert.equal(context.previewFc2Schedule("http://afcjr.web.fc2.com/", 2027, 1, "match").items.length, 0);
 if (process.env.FC2_TEST_HTML) {
   const bytes = fs.readFileSync(process.env.FC2_TEST_HTML);
   const actual = bytes.toString("utf8");
@@ -44,6 +56,13 @@ if (process.env.FC2_TEST_HTML) {
     .filter(r => context.isFc2RequestedMonth(r, 2026, 12) && context.includesFourthGrade(r.grade));
   assert(realRows.some(r => r.date === "2026-12-05" && r.type === "practice" && /1\.2\.4\.5/.test(r.grade)), "real FC2 dotted grade row");
   console.log("Real FC2 December 2026: " + realRows.filter(r=>r.type==="practice").length + " practices, " + realRows.filter(r=>context.matchesFc2ImportMode(r,"match")).length + " matches");
+  context.decodeFc2Html = () => actual;
+  const january = context.previewFc2Schedule("http://afcjr.web.fc2.com/", 2027, 1, "match").items;
+  assert(january.some(r => r.date === "2027-01-09" && /BONOS/.test(r.title)), "real FC2 January 9");
+  assert(january.some(r => r.date === "2027-01-16" && /有岡/.test(r.title)), "real FC2 January 16");
+  const practices = context.previewFc2Schedule("http://afcjr.web.fc2.com/", 2027, 1, "practice").items;
+  assert(practices.some(r => r.date === "2027-01-08" && !r.grade), "real FC2 January 8 missing grade");
+  console.log("Real FC2 January 2027: " + practices.length + " practices (including unspecified grade), " + january.length + " matches");
 }
 
 let value = "以前の分析", writes = 0, releases = 0, authorized = false;
@@ -79,6 +98,14 @@ const htmlSource = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8"
 const appScript = htmlSource.match(/<script>\s*([\s\S]*?)<\/script>/);
 assert(appScript, "application script exists");
 new vm.Script(appScript[1], {filename:"index.html"});
+const selectStart=htmlSource.indexOf("  const getImportRowUiKey=");
+const selectEnd=htmlSource.indexOf("  const fetchImportPreview=", selectStart);
+assert(selectStart >= 0 && selectEnd > selectStart);
+const selection = vm.createContext({importMode:"practice"});
+vm.runInContext(htmlSource.slice(selectStart,selectEnd)+"\nthis.buildMap=buildImportCheckMap;",selection);
+const checkMap=selection.buildMap([{importKey:"known",grade:"4年"},{importKey:"unknown",grade:""}],true);
+assert.equal(checkMap["known#0"],true);
+assert.equal(checkMap["unknown#1"],false);
 const start = htmlSource.indexOf("function renderMatchAnalysis(");
 const end = htmlSource.indexOf("function GoalPage(", start);
 assert(start >= 0 && end > start);

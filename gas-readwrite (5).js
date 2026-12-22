@@ -2819,7 +2819,8 @@ function previewFc2Schedule(url, year, month, mode) {
   // HTML内の年度見出しも読んで、行ごとの実際の年を保持する。
   const rows = extractFc2Rows(html, targetYear, targetMonth, targetUrl)
     .filter(r => isFc2RequestedMonth(r, targetYear, targetMonth))
-    .filter(r => includesFourthGrade(r.grade))
+    // 学年未記載の練習も候補には出すが、管理者が確認して個別に選択する。
+    .filter(r => includesFourthGrade(r.grade) || (mode !== "match" && !String(r.grade || "").trim()))
     .filter(r => matchesFc2ImportMode(r, mode));
   return {
     items: addFc2ImportKeys(rows),
@@ -3156,9 +3157,14 @@ function extractFc2Rows(html, year, month, sourceUrl) {
     const vals = cells.map(cleanHtmlText);
     const dateCells = vals.slice(0, 3);
     const explicit = extractFc2DateParts(dateCells.join(" "));
-    const rowYear = explicit.year || extractFc2LatestYear(dateCells.join(" ")) || currentYear || (hasYearMarkers ? 0 : fallbackYear);
     const monthVal = explicit.month || extractFc2Month(dateCells[0]);
     const dayVal = explicit.day || extractFc2Day(dateCells[1]);
+    const explicitYear = explicit.year || extractFc2LatestYear(dateCells.join(" "));
+    if (explicitYear) currentYear = explicitYear;
+    // 公式HPは12月の表に翌年1月を続けて書くことがある。
+    // 年が明記されない場合だけ、12月から1月への切り替わりで年を進める。
+    else if (currentYear && currentMonth === 12 && monthVal === 1) currentYear++;
+    const rowYear = explicitYear || currentYear || (hasYearMarkers ? 0 : fallbackYear);
     const weekday = vals[2] || "";
     const content = vals[3] || "";
     const location = vals[4] || "";
