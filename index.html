@@ -1969,6 +1969,35 @@ function restoreMatchClockDraft(draft, options, perHalf) {
   const index = Math.min(halves.length - 1, Math.floor(seconds / perHalf));
   return {half:halves[index],seconds:seconds - index * perHalf};
 }
+// MuseのMarkdownはHTMLとして実行せず、見出しと安全なリンクだけを表示する。
+function renderMatchAnalysis(text) {
+  return String(text || "").split(/\r?\n/).map((line,index)=>{
+    const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+    const content = heading ? heading[2] : line;
+    const parts = [];
+    const links = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+    let last = 0, found;
+    while ((found = links.exec(content))) {
+      parts.push(content.slice(last,found.index).replace(/\*\*/g,""));
+      parts.push(h("a",{key:"link-"+found.index,href:found[2],target:"_blank",rel:"noopener noreferrer",style:{color:"#1D4E89",textDecoration:"underline"}},found[1]));
+      last = links.lastIndex;
+    }
+    parts.push(content.slice(last).replace(/\*\*/g,""));
+    return h("div",{key:index,style:{minHeight:line?undefined:"0.8em",fontWeight:heading?800:400,marginTop:heading?12:0,overflowWrap:"anywhere"}},...parts);
+  });
+}
+function makeMuseAnalysisPrompt(match,urls) {
+  const videos=[["試合全体",urls?.full],["前半",urls?.first],["後半",urls?.second],["3rd",urls?.third],["PK戦",urls?.pk]]
+    .filter(([,url])=>String(url||"").trim())
+    .map(([label,url])=>label+"："+String(url).trim()).join("\n");
+  return "以下の少年サッカーの試合映像を分析してください。映像を確認できない場合はその旨を伝えてください。\n"+
+    "日付："+String(match?.date||"")+"\n対戦相手："+String(match?.opponent||"")+"\n試合ID："+String(match?.id||"")+"\n"+
+    (videos||"動画URL：未登録")+"\n\n"+
+    "良かった点、改善できる点、次に意識すること、練習メニュー案をまとめてください。根拠となる場面の動画時刻を示し、見えない内容や選手の名前は推測せず、不確かな点を明記してください。";
+}
+function isLegacyMatchAnalysis(text) {
+  return /^#\s*[^\r\n]*(?:試合分析|AI分析)/i.test(String(text||""));
+}
 function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap={},onToggleFavorite,onBack,onHome,onSaved,onShotSaved}) {
   const coachVoiceLeaveGuard=useRef(()=>true);
   const halfSortOrder = h => {
@@ -2072,6 +2101,44 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
   const [youtubeBatchReady,setYoutubeBatchReady]=useState(null);
   const [ytCopied,setYtCopied]=useState("");
   const [matchMemo,setMatchMemo]=useState(()=>String(goalDraftInit?.memo ?? match.memo ?? ""));
+  const [analysisSaved,setAnalysisSaved]=useState(()=>String(match.matchAnalysis || ""));
+  const [analysisDraft,setAnalysisDraft]=useState(()=>String(match.matchAnalysis || ""));
+  const [analysisEditing,setAnalysisEditing]=useState(false);
+  const [analysisSaving,setAnalysisSaving]=useState(false);
+  const [analysisError,setAnalysisError]=useState("");
+  const legacyAnalysis=isLegacyMatchAnalysis(matchMemo)?matchMemo:"";
+  const displayedAnalysis=analysisSaved||legacyAnalysis;
+  useEffect(()=>{
+    const value=String(match?.matchAnalysis || "");
+    setAnalysisSaved(value);setAnalysisDraft(value);setAnalysisEditing(false);setAnalysisError("");
+  },[match?.id,match?.matchAnalysis]);
+  const saveMatchAnalysis=async()=>{
+    if(!isAdmin || !canWrite || analysisSaving) return;
+    if(!user?.coachAuthToken){setAnalysisError("管理者の本人確認が必要です。一度ログアウトして再ログインしてください。");return;}
+    setAnalysisSaving(true);setAnalysisError("");
+    try{
+      const res=await api("saveMatchAnalysis",{resultId:String(match.id),matchAnalysis:analysisDraft,expectedAnalysis:analysisSaved,coachAuthToken:user.coachAuthToken});
+      if(typeof res?.matchAnalysis!=="string") throw new Error("試合分析に対応したサーバーへの更新が必要です。");
+      setAnalysisSaved(res.matchAnalysis);setAnalysisDraft(res.matchAnalysis);setAnalysisEditing(false);
+      if(typeof onShotSaved==="function") await onShotSaved({id:String(match.id),matchAnalysis:res.matchAnalysis});
+    }catch(e){
+      const message=String(e?.message||"保存できませんでした");
+      setAnalysisError(message.includes("COACH_AUTH_REQUIRED")?"管理者の本人確認が切れました。一度ログアウトして再ログインしてください。":message);
+    }finally{setAnalysisSaving(false);}
+  };
+  const copyMusePrompt=async()=>{
+    const text=makeMuseAnalysisPrompt(match,ytUrls);
+    try{
+      if(navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+      else{
+        const field=document.createElement("textarea");
+        field.value=text;document.body.appendChild(field);field.select();
+        const copied=document.execCommand("copy");document.body.removeChild(field);
+        if(!copied) throw new Error("copy failed");
+      }
+      setAnalysisError("");setYtCopied("muse-analysis");setTimeout(()=>setYtCopied(""),1800);
+    }catch(e){setAnalysisError("依頼文をコピーできませんでした。端末のコピー設定をご確認ください。");}
+  };
   const [matchStatus,setMatchStatus]=useState(()=>{
     const draftStatus = String(goalDraftInit?.matchStatus ?? "").trim();
     if (draftStatus) return normalizeMatchStatus(draftStatus);
@@ -3865,7 +3932,22 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
         isAdmin&&h("p",{style:{fontSize:12,color:"var(--muted)",marginBottom:8}},"このメモはメンバーにも表示されます。"),
         isAdmin
           ? h("textarea",{value:matchMemo,onChange:e=>setMatchMemo(e.target.value),rows:3,placeholder:"この試合の補足メモを入力",style:{...css.inp,width:"100%",fontSize:16,resize:"vertical"}})
-          : h("div",{style:{color:"var(--muted)",lineHeight:1.7,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}},matchMemo||"メモなし")),
+          : h("div",{style:{color:"var(--muted)",lineHeight:1.7,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}},legacyAnalysis?"試合分析欄に表示しています":matchMemo||"メモなし")),
+      (displayedAnalysis || (isAdmin&&canWrite))&&h("div",{className:"match-section",style:{background:"#fff",borderRadius:8,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8"}},
+        h("details",{},
+          h("summary",{style:{cursor:"pointer",fontSize:15,fontWeight:800,color:"var(--navy)"}},displayedAnalysis?"AI試合分析を見る":"AI試合分析を追加"),
+          h("div",{style:{fontSize:11,color:"var(--muted)",marginTop:8}},"AIの分析です。内容を確認してご活用ください。"),
+          !analysisEditing&&h("div",{style:{lineHeight:1.8,whiteSpace:"pre-wrap",marginTop:8}},displayedAnalysis?renderMatchAnalysis(displayedAnalysis):"分析はまだありません"),
+          isAdmin&&canWrite&&!analysisEditing&&h("button",{type:"button",onClick:()=>{setAnalysisDraft(displayedAnalysis);setAnalysisError("");setAnalysisEditing(true);},style:{...css.bG,marginTop:10,padding:"8px 12px",fontSize:12}},displayedAnalysis?"分析を編集":"分析を追加"),
+          isAdmin&&canWrite&&analysisEditing&&h("div",{style:{marginTop:10}},
+            h("p",{style:{fontSize:12,color:"var(--muted)",margin:"0 0 8px"}},"Museなどの分析を貼り付けて保存します。保存後はメンバーにも表示されます。"),
+            h("button",{type:"button",onClick:copyMusePrompt,style:{...css.bG,marginBottom:8,marginRight:8,padding:"7px 10px",fontSize:11}},ytCopied==="muse-analysis"?"依頼文をコピーしました":"Museへの依頼文をコピー"),
+            !analysisDraft&&matchMemo&&h("button",{type:"button",onClick:()=>setAnalysisDraft(matchMemo),style:{...css.bG,marginBottom:8,padding:"7px 10px",fontSize:11}},"試合のメモをコピー"),
+            h("textarea",{"aria-label":"AI試合分析",value:analysisDraft,onChange:e=>setAnalysisDraft(e.target.value),rows:12,maxLength:45000,placeholder:"分析内容を貼り付け",style:{...css.inp,width:"100%",fontSize:16,resize:"vertical",lineHeight:1.7}}),
+            analysisError&&h("p",{role:"alert",style:{color:"#B42318",fontSize:12}},analysisError),
+            h("div",{style:{display:"flex",gap:8,marginTop:8}},
+              h("button",{type:"button",disabled:analysisSaving,onClick:saveMatchAnalysis,style:{...css.bO,padding:"8px 14px",fontSize:12}},analysisSaving?"保存中...":"分析を保存"),
+              h("button",{type:"button",disabled:analysisSaving,onClick:()=>{setAnalysisDraft(analysisSaved);setAnalysisEditing(false);setAnalysisError("");},style:{...css.bG,padding:"8px 14px",fontSize:12}},"キャンセル"))))),
       isAdmin&&COACH_VOICE_NOTES_VISIBLE&&window.CoachVoiceNotes&&h(window.CoachVoiceNotes,{key:String(match.id)+"|"+String(user?.id),match,user,api,canWrite,leaveGuardRef:coachVoiceLeaveGuard}),
       matchStatusBlock,
       matchStatsBlock,

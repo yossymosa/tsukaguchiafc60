@@ -44,7 +44,7 @@ const MAPS = {
   result: {
     // 既存列 + 追加列（スケジュールID・種類・YouTube・PK）
     "ID":"id", "日付":"date", "相手チーム":"opponent", "相手カラー":"opponentColor",
-    "試合形式":"formatLabel", "第○試合":"gameNumber", "メモ":"memo",
+    "試合形式":"formatLabel", "第○試合":"gameNumber", "メモ":"memo", "AI試合分析":"matchAnalysis",
     "スケジュールID":"scheduleId", "種類":"type", "試合種別":"matchType",
     "YouTubeURL":"youtubeUrl", "前半URL":"youtubeUrl1st", "後半URL":"youtubeUrl2nd", "3rdURL":"youtubeUrl3rd", "PK戦URL":"youtubeUrlPk",
     "YouTube撮影ファイル":"youtubeRecordingFiles",
@@ -2591,6 +2591,34 @@ function dispatch(req) {
     }
 
 
+    // 分析だけを更新し、得点や通常メモに触れない。古い画面からの上書きも防ぐ。
+    case "saveMatchAnalysis": {
+      requireCoachVoiceAdmin(req);
+      const resultId = String(req.resultId || "").trim();
+      const value = String(req.matchAnalysis == null ? "" : req.matchAnalysis);
+      if (!resultId || typeof req.expectedAnalysis !== "string") throw new Error("試合分析の保存情報が不足しています");
+      if (value.length > 45000) throw new Error("分析は45000文字以内で入力してください");
+      if (/^\s*=/.test(value)) throw new Error("分析の先頭に = は使用できません");
+      const lock = LockService.getScriptLock();
+      lock.waitLock(10000);
+      try {
+        ensureSheetColumnsByMap("試合結果", MAPS.result);
+        const sh = getSheet("試合結果");
+        if (!sh || sh.getLastRow() < 2) throw new Error("保存対象の試合が見つかりません");
+        const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+        const idCol = headers.indexOf("ID") + 1, analysisCol = headers.indexOf("AI試合分析") + 1;
+        if (!idCol || !analysisCol) throw new Error("試合分析の保存欄が見つかりません");
+        const ids = sh.getRange(2, idCol, sh.getLastRow() - 1, 1).getValues();
+        const index = ids.findIndex(row => String(row[0] || "").trim() === resultId);
+        if (index < 0) throw new Error("保存対象の試合が見つかりません");
+        const cell = sh.getRange(index + 2, analysisCol);
+        if (String(cell.getValue() || "") !== req.expectedAnalysis) throw new Error("別の画面で分析が更新されました。再読み込みしてから保存してください");
+        cell.setValue(value);
+        SpreadsheetApp.flush();
+        return {matchAnalysis:value};
+      } finally { lock.releaseLock(); }
+    }
+
     // 非公開の TimeTree 予定は管理者用の応答だけに含める。
     case "connectTimeTree":
     case "getTimeTreeCalendars":
@@ -3252,9 +3280,10 @@ function includesFourthGrade(grade) {
     }
   }
 
-  const listRe = /([0-9０-９,\s、]+)年/g;
+  // 公式HPでは「1.2.4.5年」「４．５年」のようにドットでも学年を列挙する。
+  const listRe = /([0-9０-９,，.．・\s、]+)\s*年/g;
   while ((m = listRe.exec(text))) {
-    const nums = String(m[1]).split(/[,、\s]+/).map(zenToHanInt).filter(n => !isNaN(n));
+    const nums = String(m[1]).split(/[,，.．・、\s]+/).map(zenToHanInt).filter(n => !isNaN(n));
     if (nums.includes(4)) return true;
   }
   return false;
