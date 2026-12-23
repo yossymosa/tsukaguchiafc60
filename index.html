@@ -2002,7 +2002,7 @@ function makeMuseAnalysisPrompt(match,urls) {
 function isLegacyMatchAnalysis(text) {
   return /^#\s*[^\r\n]*(?:試合分析|AI分析)/i.test(String(text||""));
 }
-function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap={},onToggleFavorite,onBack,onHome,onSaved,onShotSaved}) {
+function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,canWrite=true,user,favoriteMap={},onToggleFavorite,onBack,onHome,onSaved,onShotSaved}) {
   const coachVoiceLeaveGuard=useRef(()=>true);
   const halfSortOrder = h => {
     const v = normalizeHalfLabel(h);
@@ -2104,7 +2104,7 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
   const [youtubeBatchPreparing,setYoutubeBatchPreparing]=useState(false);
   const [youtubeBatchReady,setYoutubeBatchReady]=useState(null);
   const [ytCopied,setYtCopied]=useState("");
-  const [matchMemo,setMatchMemo]=useState(()=>String(goalDraftInit?.memo ?? match.memo ?? ""));
+  const [matchMemo,setMatchMemo]=useState(()=>match.memoPrivate?"":String(goalDraftInit?.memo ?? match.memo ?? ""));
   const [analysisSaved,setAnalysisSaved]=useState(()=>String(match.matchAnalysis || ""));
   const [analysisDraft,setAnalysisDraft]=useState(()=>String(match.matchAnalysis || ""));
   const [analysisEditing,setAnalysisEditing]=useState(false);
@@ -2697,7 +2697,7 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
       formationSlots:safeFormation ? normalizedSlots : {},
       substitutions,
       keeperSaves:keeperSavesForSave,
-      memo:matchMemo,
+      ...(match.memoPrivate?{}:{memo:matchMemo}),
       matchStatus:matchStatus,
       shotCountMissing: shotCountMissing ? "1" : "",
       pkKickers:hasPk?pkKickers:null,
@@ -2725,7 +2725,7 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
       formationSlots: safeFormation ? normalizedSlots : {},
       substitutions,
       keeperSaves:keeperSavesForSave,
-      memo: matchMemo,
+      ...(match.memoPrivate?{}:{memo:matchMemo}),
       matchStatus,
       youtubeUrl: ytUrls.full,
       youtubeUrl1st: ytUrls.first,
@@ -3930,14 +3930,15 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
     headerBlock,
     h("div",{style:{padding:"8px 16px 0"}},
       scoreboardBlock,
-      (displayedAnalysis || (isAdmin&&canWrite))&&h("div",{className:"match-section",style:{background:"#fff",borderRadius:2,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8"}},
+      isAdmin&&!analysisAccessGranted&&h("div",{className:"match-section",style:{background:"#fff",borderRadius:2,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8",color:"var(--muted)"}},"AI試合分析を見るには、ログアウトして管理者として再ログインしてください。"),
+      isAdmin&&analysisAccessGranted&&(displayedAnalysis || canWrite)&&h("div",{className:"match-section",style:{background:"#fff",borderRadius:2,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8"}},
         h("details",{},
-          h("summary",{style:{cursor:"pointer",fontSize:15,fontWeight:700,color:"var(--navy)"}},displayedAnalysis?"AI試合分析を見る":"AI試合分析を追加"),
+          h("summary",{style:{cursor:"pointer",fontSize:15,fontWeight:700,color:"var(--navy)"}},displayedAnalysis?"AI試合分析を見る":"AI試合分析を追加",displayedAnalysis&&h("span",{style:{display:"inline-block",marginLeft:8,padding:"2px 7px",borderRadius:2,background:"#F6F3EC",color:"#805A12",fontSize:10,fontWeight:700,verticalAlign:"middle"}},"お試し運用中")),
           h("div",{style:{fontSize:11,color:"var(--muted)",marginTop:8}},"AIの分析です。内容を確認してご活用ください。"),
           !analysisEditing&&h("div",{style:{lineHeight:1.8,whiteSpace:"pre-wrap",marginTop:8}},displayedAnalysis?renderMatchAnalysis(displayedAnalysis):"分析はまだありません"),
           isAdmin&&canWrite&&!analysisEditing&&h("button",{type:"button",onClick:()=>{setAnalysisDraft(displayedAnalysis);setAnalysisError("");setAnalysisEditing(true);},style:{...css.bG,marginTop:10,padding:"8px 12px",fontSize:12}},displayedAnalysis?"分析を編集":"分析を追加"),
           isAdmin&&canWrite&&analysisEditing&&h("div",{style:{marginTop:10}},
-            h("p",{style:{fontSize:12,color:"var(--muted)",margin:"0 0 8px"}},"Museなどの分析を貼り付けて保存します。保存後はメンバーにも表示されます。"),
+            h("p",{style:{fontSize:12,color:"var(--muted)",margin:"0 0 8px"}},"Museなどの分析を貼り付けて保存します。分析は管理者のみ閲覧できます。"),
             h("button",{type:"button",onClick:copyMusePrompt,style:{...css.bG,marginBottom:8,marginRight:8,padding:"7px 10px",fontSize:11}},ytCopied==="muse-analysis"?"依頼文をコピーしました":"Museへの依頼文をコピー"),
             !analysisDraft&&matchMemo&&h("button",{type:"button",onClick:()=>setAnalysisDraft(matchMemo),style:{...css.bG,marginBottom:8,padding:"7px 10px",fontSize:11}},"試合のメモをコピー"),
             h("textarea",{"aria-label":"AI試合分析",value:analysisDraft,onChange:e=>setAnalysisDraft(e.target.value),rows:12,maxLength:45000,placeholder:"分析内容を貼り付け",style:{...css.inp,width:"100%",fontSize:16,resize:"vertical",lineHeight:1.7}}),
@@ -4011,10 +4012,10 @@ function GoalPage({match,schedule,members,isAdmin,canWrite=true,user,favoriteMap
       formationBlock,
       h("div",{className:"match-section",style:{background:"#fff",borderRadius:2,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8"}},
         h("div",{className:"match-section-heading",style:{fontSize:15,fontWeight:700,color:"var(--navy)",marginBottom:6}},"試合のメモ"),
-        isAdmin&&h("p",{style:{fontSize:12,color:"var(--muted)",marginBottom:8}},"このメモはメンバーにも表示されます。"),
+        isAdmin&&h("p",{style:{fontSize:12,color:"var(--muted)",marginBottom:8}},match.memoPrivate?"このメモを見るには、管理者として再ログインしてください。":"このメモはメンバーにも表示されます。"),
         isAdmin
-          ? h("textarea",{value:matchMemo,onChange:e=>setMatchMemo(e.target.value),rows:3,placeholder:"この試合の補足メモを入力",style:{...css.inp,width:"100%",fontSize:16,resize:"vertical"}})
-          : h("div",{style:{color:"var(--muted)",lineHeight:1.7,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}},legacyAnalysis?"試合分析欄に表示しています":matchMemo||"メモなし")),
+          ? h("textarea",{value:matchMemo,onChange:e=>setMatchMemo(e.target.value),disabled:!!match.memoPrivate,rows:3,placeholder:"この試合の補足メモを入力",style:{...css.inp,width:"100%",fontSize:16,resize:"vertical"}})
+          : h("div",{style:{color:"var(--muted)",lineHeight:1.7,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}},legacyAnalysis?"メモなし":matchMemo||"メモなし")),
       isAdmin&&h("button",{
         onClick:()=>{if(coachVoiceLeaveGuard.current())save();},
         disabled:loading,
@@ -12466,6 +12467,7 @@ function App() {
   const [members,setMembers]=useState([]);
   const [schedules,setSchedules]=useState([]);
   const [results,setResults]=useState([]);
+  const [analysisAccessGranted,setAnalysisAccessGranted]=useState(false);
   const [news,setNews]=useState([]);
   const [pendingNotices,setPendingNotices]=useState([]);
   const [liftings,setLiftings]=useState([]);
@@ -12496,7 +12498,8 @@ function App() {
       const uid = String(user?.id || "").trim();
       const accessKey = uid ? "afc_access_logged_" + uid : "";
       const shouldCountAccess = !!uid && !sessionStorage.getItem(accessKey);
-      const d=await api("getAll",{userId:uid,countAccess:shouldCountAccess?1:0});
+      const d=await api("getAll",{userId:uid,countAccess:shouldCountAccess?1:0,coachAuthToken:isAdmin?(user?.coachAuthToken||""):""});
+      setAnalysisAccessGranted(d.analysisAccessGranted===true);
       if(shouldCountAccess) sessionStorage.setItem(accessKey,"1");
       setMembers((d.members||[]).map(normalizeMember));
       setSchedules(d.schedules||[]);
@@ -12512,7 +12515,7 @@ function App() {
       setUiTabVisibility(normalizeUiTabVisibility(d.uiTabVisibility || {}));
     }catch(e){alert("読み込みエラー: "+e.message);}
     setLoading(false);
-  },[user?.id]);
+  },[user?.id,user?.coachAuthToken,isAdmin]);
   useEffect(()=>{if(user)load();},[user,load]);
   useEffect(()=>{
     if(!user || !("serviceWorker" in navigator) || !("PushManager" in window)) {
@@ -12806,7 +12809,7 @@ function App() {
     loading&&h(Loader,{msg:loadMsg}),
     h(GoalPage,{
       key:String(page?.match?.id||"")+"|"+String(page?.schedule?.id||""),
-      match:page.match,schedule:page.schedule,members,isAdmin,canWrite,
+      match:page.match,schedule:page.schedule,members,isAdmin,analysisAccessGranted,canWrite,
       user,favoriteMap:myFavorites,onToggleFavorite:handleToggleFavorite,
       onHome:goBack,
       onBack:()=>{

@@ -1572,7 +1572,21 @@ function dispatch(req) {
       ensureSheetColumnsByMap("試合結果", MAPS.result);
       const members   = sheetToObjects("メンバー",     MAPS.member);
       const schedules = sheetToObjects("スケジュール", MAPS.schedule);
-      const results   = sheetToObjects("試合結果",     MAPS.result);
+      let analysisAccessGranted = false;
+      if (req.coachAuthToken) {
+        try { requireCoachVoiceAdmin(req); analysisAccessGranted = true; }
+        catch (e) { /* 期限切れや無効な認証では分析を返さない */ }
+      }
+      const results = sheetToObjects("試合結果", MAPS.result).map(result => {
+        if (analysisAccessGranted) return result;
+        const {matchAnalysis, ...publicResult} = result;
+        // 以前の分析がメモ欄に残っている場合も、一般メンバーには返さない。
+        if (/^#\s*[^\r\n]*(?:試合分析|AI分析)/i.test(String(publicResult.memo || ""))) {
+          publicResult.memo = "";
+          publicResult.memoPrivate = true;
+        }
+        return publicResult;
+      });
       const goals     = sheetToObjects("得点記録",     MAPS.goal);
       const news      = sheetToObjects("お知らせ",     MAPS.news);
       const attendRows = sheetToObjects("出欠", MAPS.attend);
@@ -1638,7 +1652,7 @@ function dispatch(req) {
         );
         myPendingNotices = (pendingByUser[currentUserId] || []).map(pendingItemToNotice);
       }
-      return { members, schedules, results: enrichedResults, news, liftings, users, myPendingNotices };
+      return { members, schedules, results: enrichedResults, news, liftings, users, myPendingNotices, analysisAccessGranted };
     }
 
     // ── 日程追加 ──────────────────────────────────────────────
