@@ -845,6 +845,73 @@ function requireCoachVoiceAdmin(req) {
   return user;
 }
 
+// 配信通知の状態記録にだけ使う、一般メンバー向けの限定セッション。
+function issueLiveNotificationSession(user) {
+  const props = PropertiesService.getScriptProperties();
+  let secret = props.getProperty("LIVE_NOTIFICATION_SESSION_SECRET");
+  if (!secret) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      secret = props.getProperty("LIVE_NOTIFICATION_SESSION_SECRET");
+      if (!secret) {
+        secret = Utilities.getUuid() + Utilities.getUuid();
+        props.setProperty("LIVE_NOTIFICATION_SESSION_SECRET", secret);
+      }
+    } finally { lock.releaseLock(); }
+  }
+  const payload = Utilities.base64EncodeWebSafe(JSON.stringify({
+    userId:String(user.id), expiresAt:Date.now() + 180 * 24 * 60 * 60 * 1000
+  }), Utilities.Charset.UTF_8).replace(/=+$/, "");
+  return payload + "." + coachVoiceSignature("live-status:" + payload, user, secret);
+}
+
+function requireLiveNotificationUser(req) {
+  const fail = () => { throw new Error("LIVE_AUTH_REQUIRED: 再ログインしてください"); };
+  const token = String(req.liveStatusToken || "");
+  if (!token || token.length > 1500) return fail();
+  const parts = token.split(".");
+  if (parts.length !== 2) return fail();
+  let payload;
+  try { payload = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString()); }
+  catch (e) { return fail(); }
+  if (!payload || !Number.isFinite(payload.expiresAt) || payload.expiresAt <= Date.now()) return fail();
+  const user = getUserById(payload.userId);
+  const secret = PropertiesService.getScriptProperties().getProperty("LIVE_NOTIFICATION_SESSION_SECRET");
+  if (!user || !secret) return fail();
+  const expected = coachVoiceSignature("live-status:" + parts[0], user, secret);
+  if (expected.length !== parts[1].length) return fail();
+  let different = 0;
+  for (let i = 0; i < expected.length; i++) different |= expected.charCodeAt(i) ^ parts[1].charCodeAt(i);
+  if (different) return fail();
+  return user;
+}
+
+function recordLiveNotificationStatus(req) {
+  const user = requireLiveNotificationUser(req);
+  const deviceId = String(req.deviceId || "");
+  const status = String(req.status || "");
+  if (!/^[a-f0-9]{32}$/.test(deviceId) || !["ON", "OFF"].includes(status)) throw new Error("配信通知の状態を確認できませんでした");
+  const map = {"名前":"userName", "通知状態":"status", "最終確認日時（日本時間）":"checkedAt", "ユーザーID":"userId", "端末ID":"deviceId"};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = ensureSheetWithMap("ライブ配信通知", map);
+    const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+    const idCol = headers.indexOf("端末ID");
+    if (idCol < 0) throw new Error("配信通知の記録欄が見つかりません");
+    const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, headers.length).getValues() : [];
+    const index = rows.findIndex(row => String(row[idCol]) === deviceId);
+    const safeName = String(user.name || "").replace(/^([=+\-@])/, "'$1");
+    const values = {deviceId, userId:String(user.id), userName:safeName, status,
+      checkedAt:Utilities.formatDate(new Date(), "Asia/Tokyo", "yyyy/MM/dd HH:mm:ss")};
+    const row = headers.map((header, col) => map[header] ? values[map[header]] : (index >= 0 ? rows[index][col] : ""));
+    if (index >= 0) sh.getRange(index + 2, 1, 1, headers.length).setValues([row]);
+    else sh.appendRow(row);
+    return {recorded:true};
+  } finally { lock.releaseLock(); }
+}
+
 // TimeTree 閲覧試作。署名済みの管理者だけが利用し、外部予定の書き込みは実装しない。
 // Web エンドポイントの仕様参考: ehs208/TimeTree-MCP、nmt3325/timetree-api。
 function timeTreeSessionKey(req, user) {
@@ -1265,7 +1332,12 @@ function dispatch(req) {
       if (!u) throw new Error("メールアドレスまたはパスワードが違います");
       const coachAuthToken = ["admin", "super_admin"].includes(String(u.role || "").trim())
         ? issueCoachVoiceSession(u) : "";
-      return { user: {id:u.id, name:u.name, email:u.email, role:u.role, memberId:u.memberId||"", coachAuthToken} };
+      const liveStatusToken = issueLiveNotificationSession(u);
+      return { user: {id:u.id, name:u.name, email:u.email, role:u.role, memberId:u.memberId||"", coachAuthToken, liveStatusToken} };
+    }
+
+    case "recordLiveNotificationStatus": {
+      return recordLiveNotificationStatus(req);
     }
 
     case "getSignupMembers": {
@@ -1377,7 +1449,7 @@ function dispatch(req) {
         memberId,
       };
       appendObject("ユーザー", MAPS.user, obj);
-      return { user: {id:obj.id, name:obj.name, email:obj.email, role:obj.role, memberId:obj.memberId} };
+      return { user: {id:obj.id, name:obj.name, email:obj.email, role:obj.role, memberId:obj.memberId, liveStatusToken:issueLiveNotificationSession(obj)} };
     }
 
     case "updateUserProfile": {

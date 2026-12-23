@@ -96,7 +96,7 @@ button:active{transform:translateY(1px);}
 <div id="app"></div>
 <script src="/coach-voice.js?v=3"></script>
 <script src="/app-motion.js?v=2"></script>
-<script src="/live-notifications.js?v=3"></script>
+<script src="/live-notifications.js?v=4"></script>
 <script>
 const __bootRoot = document.getElementById("app");
 function __bootMessage(text){
@@ -1358,6 +1358,21 @@ function ScoreLine({our,their,size=18,opponentColor}) {
     h("span",{style:{color:"var(--muted-soft)",fontSize:size*0.7,margin:"0 3px"}},"-"),
     h("span",{style:{color:theirColor}},Number(their)));
 }
+function reportLiveNotificationStatus(user,enabled) {
+  if (!user?.liveStatusToken) return Promise.resolve(false);
+  try {
+    const key="afc_live_notification_device_v1";
+    let deviceId=localStorage.getItem(key);
+    if (!/^[a-f0-9]{32}$/.test(deviceId||"")) {
+      const bytes=new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      deviceId=Array.from(bytes,byte=>byte.toString(16).padStart(2,"0")).join("");
+      localStorage.setItem(key,deviceId);
+    }
+    return api("recordLiveNotificationStatus",{liveStatusToken:user.liveStatusToken,deviceId,status:enabled?"ON":"OFF"})
+      .then(()=>true).catch(()=>false);
+  } catch (e) { return Promise.resolve(false); }
+}
 function AppHeader({user,onLogout,onRefresh,notificationEnabled,notificationBusy,onEnableNotifications,showLiveNotifications=false}) {
   const hasLiveNotifications = showLiveNotifications && !!window.LiveNotificationsButton;
   const video26 = HOME_LINKS.find(l => /26年度/.test(String(l.label || "")));
@@ -1399,7 +1414,7 @@ function AppHeader({user,onLogout,onRefresh,notificationEnabled,notificationBusy
           className:"video-link"
         },"25年度")
       )),
-      hasLiveNotifications && h(window.LiveNotificationsButton,{})));
+      hasLiveNotifications && h(window.LiveNotificationsButton,{onReport:value=>reportLiveNotificationStatus(user,value)})));
 }
 
 function TacticalBoardModal({members=[],onClose}) {

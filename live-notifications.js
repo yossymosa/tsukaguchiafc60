@@ -114,16 +114,22 @@
   if (!root.preact || !root.preactHooks) return;
   const { h } = root.preact;
   const { useState, useEffect, useRef } = root.preactHooks;
-  root.LiveNotificationsButton = function LiveNotificationsButton() {
+  root.LiveNotificationsButton = function LiveNotificationsButton({ onReport } = {}) {
     const [enabled, setEnabled] = useState(false);
     const [checking, setChecking] = useState(true);
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState("");
     const lock = useRef(false);
     const alive = useRef(true);
+    const reportQueue = useRef(Promise.resolve());
+    const report = value => {
+      if (typeof onReport !== "function") return;
+      // 状態確認とボタン操作の結果を順番に保存し、古い状態の後着を防ぐ。
+      reportQueue.current = reportQueue.current.catch(() => {}).then(() => onReport(value)).catch(() => {});
+    };
     useEffect(() => {
       alive.current = true;
-      status().then(value => { if (alive.current) setEnabled(value); })
+      status().then(value => { if (alive.current) { setEnabled(value); report(value); } })
         .catch(() => { if (alive.current) setMessage("配信通知の状態を確認できませんでした。ボタンを押して登録を確認できます。"); })
         .finally(() => { if (alive.current) setChecking(false); });
       return () => { alive.current = false; };
@@ -134,6 +140,7 @@
       const wasEnabled = enabled;
       try {
         if (wasEnabled) await unsubscribe(); else await subscribe();
+        report(!wasEnabled);
         if (alive.current) {
           setEnabled(!wasEnabled);
           setMessage(wasEnabled ? "この端末の配信通知をOFFにしました。" : "配信通知をONにしました。スコアカメラから通知された試合の視聴リンクが届きます。");

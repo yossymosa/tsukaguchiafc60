@@ -12,7 +12,7 @@ const bytes = new Uint8Array(65).fill(1);
 const key = Buffer.from(bytes).toString('base64url');
 const endpoint = 'https://web.push.apple.com/test-live-endpoint';
 const jsonSub = {endpoint, keys:{p256dh:key, auth:Buffer.alloc(16, 2).toString('base64url')}};
-function client({permission='granted', apple=false, installed=true, fail='', staleKey=false, swFails=false, stopFails=false, stopKeepsSubscription=false}={}) {
+function client({permission='granted', apple=false, installed=true, fail='', staleKey=false, swFails=false, stopFails=false, stopKeepsSubscription=false, onReport}={}) {
   const calls=[], alerts=[], storage=new Map(), hooks=[], effects=[];let cursor=0, tree, current=null;
   const old={endpoint:'https://fcm.googleapis.com/root-notices',unsubscribe:async()=>{throw new Error('Root notifications must not be removed');}};
   const rootReg={scope:'https://afc.example/',pushManager:{getSubscription:async()=>old}};
@@ -37,7 +37,7 @@ function client({permission='granted', apple=false, installed=true, fail='', sta
       useEffect:(fn,deps)=>{const i=cursor++;if(!hooks[i]){hooks[i]=deps;effects.push(fn);}}}};
   const ctx={window,navigator,Notification,URL,Uint8Array,atob:x=>Buffer.from(x,'base64').toString('binary'),AbortSignal,setTimeout,clearTimeout};
   vm.runInNewContext(clientSource,ctx);
-  function render(){cursor=0;tree=window.LiveNotificationsButton();while(effects.length)effects.shift()();return tree;}
+  function render(){cursor=0;tree=window.LiveNotificationsButton({onReport});while(effects.length)effects.shift()();return tree;}
   const nodes=(node=tree)=>node&&typeof node==='object'?[node,...node.children.flatMap(n=>nodes(n))]:[];
   const text=(node=tree)=>node&&typeof node==='object'?node.children.map(n=>text(n)).join(''):String(node??'');
   const settle=async()=>{for(let i=0;i<25;i++)await Promise.resolve();render();};
@@ -84,6 +84,16 @@ async function test(name,fn){await fn();console.log('OK '+name);count++;}
     await f.button().props.onClick();f.render();assert.equal(f.button().props['aria-pressed'],false);assert.equal(f.button().props.disabled,false);
     assert.ok(f.calls.includes('unsubscribe-browser'));assert.equal(await f.api.status(),false);assert.equal(f.alerts.length,0);
     assert.ok(f.calls.indexOf('unsubscribe-browser')<f.calls.indexOf('unsubscribe'));
+  });
+  await test('確認・ON・OFFを順番に記録し、記録失敗でも通知操作を維持する',async()=>{
+    const values=[];let finishFirst;
+    const first=new Promise(resolve=>finishFirst=resolve);
+    const f=client({onReport:async value=>{values.push(value);if(values.length===1)await first;else throw new Error('sheet unavailable');}});
+    await f.settle();assert.deepEqual(values,[false]);
+    await f.button().props.onClick();f.render();assert.equal(f.button().props['aria-pressed'],true);
+    assert.deepEqual(values,[false]);finishFirst();await f.settle();assert.deepEqual(values,[false,true]);
+    await f.button().props.onClick();f.render();await f.settle();
+    assert.deepEqual(values,[false,true,false]);assert.equal(f.button().props['aria-pressed'],false);
   });
   await test('端末側の受信停止に失敗したらONのままエラーを表示する',async()=>{
     for(const options of [{stopFails:true},{stopKeepsSubscription:true}]){
