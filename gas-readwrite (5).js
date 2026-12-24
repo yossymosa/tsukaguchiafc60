@@ -2677,6 +2677,17 @@ function dispatch(req) {
     }
 
 
+    // 管理者が試合詳細を開くたび、保存済みの分析を直接読み直す。
+    case "getMatchAnalysis": {
+      requireCoachVoiceAdmin(req);
+      const resultId = String(req.resultId || "").trim();
+      if (!resultId) throw new Error("試合IDがありません");
+      const result = sheetToObjects("試合結果", MAPS.result).find(row => String(row.id || "").trim() === resultId);
+      if (!result) throw new Error("対象の試合が見つかりません");
+      const memo = String(result.memo || "");
+      return {matchAnalysis:String(result.matchAnalysis || ""), legacyAnalysis:/^#\s*[^\r\n]*(?:試合分析|AI分析)/i.test(memo) ? memo : ""};
+    }
+
     // 分析だけを更新し、得点や通常メモに触れない。古い画面からの上書きも防ぐ。
     case "saveMatchAnalysis": {
       requireCoachVoiceAdmin(req);

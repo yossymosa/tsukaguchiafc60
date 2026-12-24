@@ -2125,12 +2125,30 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
   const [analysisEditing,setAnalysisEditing]=useState(false);
   const [analysisSaving,setAnalysisSaving]=useState(false);
   const [analysisError,setAnalysisError]=useState("");
+  const [analysisLoading,setAnalysisLoading]=useState(isAdmin&&analysisAccessGranted);
+  const [analysisRetry,setAnalysisRetry]=useState(0);
+  const [analysisLegacy,setAnalysisLegacy]=useState("");
   const legacyAnalysis=isLegacyMatchAnalysis(matchMemo)?matchMemo:"";
-  const displayedAnalysis=analysisSaved||legacyAnalysis;
+  const displayedAnalysis=analysisSaved||analysisLegacy||legacyAnalysis;
   useEffect(()=>{
     const value=String(match?.matchAnalysis || "");
     setAnalysisSaved(value);setAnalysisDraft(value);setAnalysisEditing(false);setAnalysisError("");
   },[match?.id,match?.matchAnalysis]);
+  useEffect(()=>{
+    if(!isAdmin || !analysisAccessGranted) return;
+    let active=true;
+    setAnalysisLoading(true);setAnalysisError("");setAnalysisLegacy("");
+    api("getMatchAnalysis",{resultId:String(match.id),coachAuthToken:user?.coachAuthToken||""})
+      .then(res=>{
+        if(!active) return;
+        if(typeof res?.matchAnalysis!=="string") throw new Error("保存済みの分析を確認できませんでした。");
+        setAnalysisSaved(res.matchAnalysis);setAnalysisDraft(res.matchAnalysis);
+        setAnalysisLegacy(String(res.legacyAnalysis||""));
+      })
+      .catch(e=>{if(active) setAnalysisError(String(e?.message||"分析を読み込めませんでした。"));})
+      .finally(()=>{if(active) setAnalysisLoading(false);});
+    return ()=>{active=false;};
+  },[match?.id,isAdmin,analysisAccessGranted,user?.coachAuthToken,analysisRetry]);
   const saveMatchAnalysis=async()=>{
     if(!isAdmin || !canWrite || analysisSaving) return;
     if(!user?.coachAuthToken){setAnalysisError("管理者の本人確認が必要です。一度ログアウトして再ログインしてください。");return;}
@@ -2887,7 +2905,7 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
     const favoriteRow = favoriteId ? favoriteMap[favoriteId] : null;
     setIsFavorite(!!favoriteRow);
     setFavoriteAt(String((favoriteRow && favoriteRow.updatedAt) || ""));
-    setMatchMemo(String(draft?.memo ?? match.memo ?? ""));
+    setMatchMemo(match.memoPrivate?"":String(draft?.memo ?? match.memo ?? ""));
     const draftStatus = String(draft?.matchStatus ?? "").trim();
     if (draftStatus) {
       setMatchStatus(normalizeMatchStatus(draftStatus));
@@ -3076,22 +3094,19 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
   const openAddOurGoal = () => {
     if (loading || modal) return;
     // 前回キャンセル時の選手を引き継がず、得点入力は毎回まっさらな状態で開く。
-    const time = clockRunning ? getGoalTimeFromClock(-20) : {half:clockHalf,minute:"",second:"00"};
+    const time = {half:visibleHalfOptions[0] || "1st",minute:"",second:"00"};
     setNg({scorerId:"",scorerName:"",assistId:"",assistName:"",goalType:"通常",...time});
     setModal("our");
   };
   const openAddTheirGoal = () => {
     if (loading || modal) return;
-    const time = clockRunning ? getGoalTimeFromClock(-20) : {half:clockHalf,minute:"",second:"00"};
+    const time = {half:visibleHalfOptions[0] || "1st",minute:"",second:"00"};
     setNtg({goalType:"通常",...time});
     setModal("their");
   };
   const openAddSub = () => {
-    const baseSec = getClockSecNow();
-    const hf = clockHalf;
-    const t = clockToTime(baseSec);
     setSubEdit(null);
-    setSubForm({half:hf,minute:String(t.minute),second:String(t.second).padStart(2,"0"),outMemberId:"",inMemberId:"",note:""});
+    setSubForm({half:visibleHalfOptions[0] || "1st",minute:"",second:"00",outMemberId:"",inMemberId:"",note:""});
     setModal("substitution");
   };
   const openEditSub = idx => {
@@ -3201,7 +3216,7 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
   const openKeeperSave = (index=null) => {
     if (loading || modal) return;
     const existing = index === null ? null : keeperSaves[index];
-    const time = clockRunning ? getGoalTimeFromClock(-20) : {half:clockHalf,minute:"",second:"00"};
+    const time = {half:visibleHalfOptions[0] || "1st",minute:"",second:"00"};
     setKeeperSaveEdit(index);
     setKeeperSaveForm(existing ? {...existing,minute:String(existing.minute),second:String(existing.second || 0).padStart(2,"0")} : {...time,memberId:""});
     setModal("keeperSave");
@@ -3708,105 +3723,8 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
       )
     )
   );
-  const youtubeRecordingDefinitions=[
-    ...(visibleHalfOptions.length===1
-      ? [{key:"first",label:"1st",url:youtubeFirstUrl || youtubeFullUrl}]
-      : visibleHalfOptions.map(half => ({
-          key:half==="1st"?"first":half==="2nd"?"second":"third",
-          label:half,
-          suffix:half.toUpperCase(),
-          url:half==="1st"?youtubeFirstUrl:half==="2nd"?youtubeSecondUrl:youtubeThirdUrl
-        }))),
-    ...(pkOn || youtubePkUrl || youtubeRecordingFiles.pk ? [{key:"pk",label:"PK戦",url:youtubePkUrl}] : [])
-  ];
-  const youtubeInputBlock = isAdmin&&h("div",{className:"match-section",style:{background:"#fff",borderRadius:2,padding:16,marginBottom:12,border:"1px solid #D8E0E8",boxShadow:"none"}},
-    h("div",{className:"match-section-heading",style:{fontFamily:"'Barlow Condensed',sans-serif",fontSize:14,fontWeight:700,color:"var(--navy)",letterSpacing:1.2,marginBottom:6}},"VIDEO CAPTURE"),
-    h("div",{style:{fontSize:11,color:"var(--muted)",lineHeight:1.6,marginBottom:12}},"画質を保つため、iPadの標準カメラで撮影します。日程の「試合」タブでは、その日の全試合ぶんの動画をまとめて選んで反映できます。この画面では、この試合だけ操作します。"),
-    h("div",{style:{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",alignItems:"center",gap:10,marginBottom:12,padding:"10px 11px",borderRadius:2,background:"#EEF4FF",border:"1px solid #C8D8F5"}},
-      h("div",{},
-        h("div",{style:{fontSize:12,fontWeight:700,color:"#173B75",marginBottom:2}},"この試合を反映"),
-        h("div",{style:{fontSize:10,lineHeight:1.45,color:"#526B91"}},"登録済みの動画ファイル名をYouTubeの最新アップロードから照合します。タイトル・概要欄・動画リンクに加え、限定公開・子ども向けではない設定・試合動画プレイリストも更新します。")
-      ),
-      h("button",{onClick:syncYoutubeRecordingFiles,disabled:youtubeRecordingSyncing||loading,style:{...css.bS,padding:"9px 10px",fontSize:11,whiteSpace:"nowrap",opacity:youtubeRecordingSyncing||loading?0.65:1,cursor:youtubeRecordingSyncing||loading?"wait":"pointer"}},youtubeRecordingSyncing?"確認中...":"反映")
-    ),
-    h("div",{style:{display:"grid",gap:8,marginBottom:12}},
-      youtubeRecordingDefinitions.map(item=>{
-        const plan=youtubeRecordingFiles[item.key];
-        const linked=!!item.url;
-        const enteredUrl=String(ytUrls[item.key]||"");
-        return h("div",{key:item.key,style:{background:"#F8FAFC",border:"1px solid #D8E0E8",borderRadius:2,padding:"10px 11px"}},
-          h("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,marginBottom:plan?.fileName?6:8}},
-            h("div",{style:{fontSize:12,fontWeight:700,color:"var(--navy)"}},item.label),
-            h("div",{style:{fontSize:10,fontWeight:700,color:linked?"#456C5B":plan?.capturedAt?"#1D4E89":"#64748B"}},linked?"リンク済み":plan?.capturedAt?"動画を記録済み":"未撮影")),
-          plan?.fileName&&h("div",{style:{fontFamily:"monospace",fontSize:10,color:"#334155",wordBreak:"break-all",lineHeight:1.45,marginBottom:8}},
-            plan.fileName+(plan.fileSize?" / "+(Number(plan.fileSize)/1024/1024).toFixed(1)+" MB":"")),
-          !linked&&h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:7,marginBottom:7}},
-                h("a",{href:youtubeNativeCameraShortcutUrl,style:{display:"flex",alignItems:"center",justifyContent:"center",textAlign:"center",background:"#173B75",border:"1px solid #173B75",borderRadius:2,padding:"9px 7px",color:"#fff",fontSize:12,fontWeight:700,textDecoration:"none"}},"標準カメラを開く"),
-                h("label",{style:{...css.bG,position:"relative",display:"flex",alignItems:"center",justifyContent:"center",padding:"9px 7px",fontSize:12,opacity:youtubeCaptureSaving?0.6:1,cursor:youtubeCaptureSaving?"wait":"pointer",overflow:"hidden"}},
-                  youtubeCaptureSaving&&youtubeCaptureTarget===item.key?"記録中...":"撮影済みを選ぶ",
-                  h("input",{type:"file",accept:"video/*",disabled:youtubeCaptureSaving,onChange:event=>saveYoutubeCapturedVideo(event,item.key),style:{position:"absolute",inset:0,width:"100%",height:"100%",opacity:0,cursor:"pointer",fontSize:0}})
-                )
-          ),
-          h("div",{style:{display:"grid",gridTemplateColumns:"minmax(0,1fr) auto",gap:7}},
-            h("input",{type:"url",value:enteredUrl,onInput:e=>setYtUrls(prev=>({...prev,[item.key]:e.currentTarget.value})),placeholder:"YouTube URLを貼り付け",style:{minWidth:0,height:38,boxSizing:"border-box",border:"1px solid #C8D3E0",borderRadius:2,padding:"0 9px",fontSize:11,color:"#26364A"}}),
-            h("button",{onClick:()=>applyYoutubeUrl(item.key),disabled:!!youtubeUrlApplying||!enteredUrl.trim(),style:{...css.bS,padding:"8px 9px",fontSize:11,whiteSpace:"nowrap",opacity:youtubeUrlApplying&&youtubeUrlApplying!==item.key?0.6:(!enteredUrl.trim()?0.5:1),cursor:youtubeUrlApplying?"wait":"pointer"}},youtubeUrlApplying===item.key?"反映中...":"反映")
-          ),
-          linked&&h("a",{href:item.url,target:"_blank",rel:"noopener noreferrer",style:{display:"block",textAlign:"center",marginTop:7,background:"#fff",border:"1px solid #B8C6D5",borderRadius:2,padding:"8px 10px",color:"var(--navy)",fontSize:12,fontWeight:700,textDecoration:"none"}},"YouTube動画を開く")
-        );
-      })
-    ),
-    h("div",{style:{fontSize:11,color:"var(--muted)",lineHeight:1.55,marginBottom:12}},"確実な手順：標準カメラで撮影 → YouTubeへ手動アップロード → この画面にURLを貼る → 「反映」。タイトル・概要欄と、限定公開・子ども向けではない設定・試合動画プレイリストへの追加をまとめて行います。"),
-    h("details",{style:{marginBottom:12,background:"#F8FAFC",border:"1px solid #D8E0E8",borderRadius:2,padding:"0 10px"}},
-      h("summary",{style:{padding:"9px 0",cursor:"pointer",fontSize:11,fontWeight:700,color:"#475569"}},"初回のみ：標準カメラを開く設定"),
-      h("div",{style:{padding:"0 0 10px",fontSize:11,color:"var(--muted)",lineHeight:1.65}},"iPadの「ショートカット」で新規ショートカットを作り、アクション「Appを開く」から「カメラ」を選んで、名前を「AFC標準カメラ」にしてください。以後は上の「標準カメラを開く」から純正カメラが開きます。")
-    ),
-    h("details",{style:{marginBottom:12,background:"#F8FAFC",border:"1px solid #D8E0E8",borderRadius:2,padding:"0 10px"}},
-      h("summary",{style:{padding:"9px 0",cursor:"pointer",fontSize:11,fontWeight:700,color:"#475569"}},"カメラ連携が使えない場合"),
-      h("div",{style:{padding:"0 0 10px",fontSize:11,color:"var(--muted)",lineHeight:1.65,marginBottom:8}},"撮影済みを選ぶボタンで動画のファイル名を取得できます。旧方式の一括命名もここから利用できます。"),
-      h("button",{onClick:prepareYoutubeRenameBatch,disabled:youtubeBatchPreparing||loading,style:{...css.bG,width:"100%",padding:"9px",fontSize:12,opacity:youtubeBatchPreparing||loading?0.65:1,cursor:youtubeBatchPreparing||loading?"wait":"pointer"}},youtubeBatchPreparing?"一括命名を準備中...":"この日の動画をまとめて命名"),
-      youtubeBatchReady&&h("a",{href:youtubeRenameShortcutUrl,style:{display:"block",textAlign:"center",margin:"8px 0 10px",background:"#102A43",border:"1px solid #102A43",borderRadius:2,padding:"9px 10px",color:"#fff",fontSize:12,fontWeight:700,textDecoration:"none"}},"ショートカットを開く")
-    ),
-    h("div",{style:{fontSize:10,color:"#7A8797",lineHeight:1.5}},"※ URLを貼る「反映」は個別動画用です。ファイル名で連携する動画は上の「一括反映」でまとめて処理できます。")
-  );
   const matchStatusBlock = isAdmin&&h("div",{className:"match-section",style:{background:"#fff",borderRadius:2,padding:14,marginBottom:8,border:"1px solid #D8E0E8",boxShadow:"none"}},
-    h("div",{className:"match-section-heading",style:{fontFamily:"'Barlow Condensed',sans-serif",fontSize:14,fontWeight:700,color:"var(--navy)",letterSpacing:1.2,marginBottom:8}},"MATCH STATUS / TIMER"),
-    h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:8,padding:"8px 10px",borderRadius:2,background:"#F8FAFC",border:"1px solid #D8E0E8"}},
-      h("div",{},
-        h("div",{style:{fontSize:11,fontWeight:700,color:"var(--muted)",marginBottom:2}},"試合タイマー"),
-        h("div",{style:{fontSize:22,fontWeight:700,color:"var(--ink)",letterSpacing:1}},currentClockLabel)
-      ),
-      h("div",{style:{fontSize:11,fontWeight:700,color:"#334155"}},currentClockHalf)
-    ),
-    h("div",{className:"match-half-tabs",style:{marginBottom:6}},visibleHalfOptions.map(hf=>h("button",{key:hf,type:"button","aria-pressed":clockHalf===hf,disabled:clockRunning,onClick:()=>selectClockHalf(hf),style:{flex:1,padding:"8px",border:"1px solid #D8E0E8",borderRadius:2,background:clockHalf===hf?"#102A43":"#fff",color:clockHalf===hf?"#fff":"#64748B",fontSize:12,fontWeight:700,opacity:clockRunning&&clockHalf!==hf?0.5:1}},halfTabLabel(hf)))),
-    h("div",{style:{fontSize:11,color:"var(--muted)",marginBottom:8}},"ハーフを切り替えるとタイマーは00:00に戻ります。変更は停止中にできます。"),
-    isAdmin && h("div",{style:{display:"flex",gap:8,marginBottom:8}},
-      h("button",{
-        onClick:startMatchClock,
-        disabled:clockRunning,
-        style:{
-          flex:1,padding:"9px 12px",borderRadius:2,border:"1px solid #102A43",
-          background:clockRunning?"#F1F6FC":"#102A43",color:clockRunning?"#102A43":"#fff",
-          fontSize:12,fontWeight:700,cursor:clockRunning?"default":"pointer",opacity:clockRunning?0.85:1
-        }
-       },"開始"),
-      h("button",{
-        onClick:stopMatchClock,
-        style:{
-          flex:1,padding:"9px 12px",borderRadius:2,border:"1px solid #475569",
-          background:clockRunning?"#475569":"#fff",color:clockRunning?"#fff":"#475569",
-          fontSize:12,fontWeight:700,cursor:"pointer"
-        }
-       },"終了"),
-      h("button",{
-        onClick:resetMatchClock,
-        style:{
-          flex:1,padding:"9px 12px",borderRadius:2,border:"1px solid #CBD5E1",
-          background:"#fff",color:"#475569",
-          fontSize:12,fontWeight:700,cursor:"pointer"
-        }
-       },"リセット")
-    ),
-    h("button",{type:"button",onClick:openClockInput,style:{...css.bG,width:"100%",padding:"9px 12px",fontSize:12,marginBottom:8}},"時間を指定する"),
+    h("div",{className:"match-section-heading",style:{fontFamily:"'Barlow Condensed',sans-serif",fontSize:14,fontWeight:700,color:"var(--navy)",letterSpacing:1.2,marginBottom:8}},"MATCH STATUS"),
     h("div",{style:{display:"flex",gap:8}},
       h("button",{
         onClick:()=>isAdmin&&setMatchStatus("pre"),
@@ -3840,11 +3758,6 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
             visibleHalfOptions.map(hf=>h("button",{key:hf,onClick:()=>setSubForm(p=>({...p,half:hf})),style:{flex:1,padding:"9px 8px",border:`1px solid ${subForm.half===hf?"#102A43":"#D8E0E8"}`,borderRadius:2,background:subForm.half===hf?"#102A43":"#fff",color:subForm.half===hf?"#fff":"#475569",fontSize:12,fontWeight:700,cursor:"pointer"}},hf))
           )
         ),
-        h("div",{style:{marginBottom:12,display:"flex",justifyContent:"flex-end"}},
-          h("button",{onClick:applyClockToSubDraft,style:{border:"1px solid #B8C6D5",background:"#F8FAFC",color:"var(--blue)",borderRadius:2,padding:"5px 10px",fontSize:11,fontWeight:700,cursor:"pointer"}},
-            "現在時刻を反映")
-        ),
-        h("div",{style:{fontSize:11,color:"var(--muted)",margin:"-4px 0 10px",textAlign:"right"}},"※ 反映後に分・秒は手入力で変更できます"),
         h("div",{style:{display:"flex",gap:10,marginBottom:12}},
           h("div",{style:{flex:1}},
             h("div",{style:{fontSize:12,fontWeight:700,color:"var(--muted)",marginBottom:6}},"分"),
@@ -3948,10 +3861,12 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
       isAdmin&&!analysisAccessGranted&&h("div",{className:"match-section",style:{background:"#fff",borderRadius:2,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8",color:"var(--muted)"}},"AI試合分析を見るには、ログアウトして管理者として再ログインしてください。"),
       isAdmin&&analysisAccessGranted&&(displayedAnalysis || canWrite)&&h("div",{className:"match-section",style:{background:"#fff",borderRadius:2,padding:14,fontSize:13,marginBottom:12,border:"1px solid #D8E0E8"}},
         h("details",{},
-          h("summary",{style:{cursor:"pointer",fontSize:15,fontWeight:700,color:"var(--navy)"}},displayedAnalysis?"AI試合分析を見る":"AI試合分析を追加",displayedAnalysis&&h("span",{style:{display:"inline-block",marginLeft:8,padding:"2px 7px",borderRadius:2,background:"#F6F3EC",color:"#805A12",fontSize:10,fontWeight:700,verticalAlign:"middle"}},"お試し運用中")),
+          h("summary",{style:{cursor:"pointer",fontSize:15,fontWeight:700,color:"var(--navy)"}},analysisLoading?"AI試合分析を読み込み中":displayedAnalysis?"AI試合分析を見る":"AI試合分析を追加",displayedAnalysis&&h("span",{style:{display:"inline-block",marginLeft:8,padding:"2px 7px",borderRadius:2,background:"#F6F3EC",color:"#805A12",fontSize:10,fontWeight:700,verticalAlign:"middle"}},"お試し運用中")),
           h("div",{style:{fontSize:11,color:"var(--muted)",marginTop:8}},"AIの分析です。内容を確認してご活用ください。"),
-          !analysisEditing&&h("div",{style:{lineHeight:1.8,whiteSpace:"pre-wrap",marginTop:8}},displayedAnalysis?renderMatchAnalysis(displayedAnalysis):"分析はまだありません"),
-          isAdmin&&canWrite&&!analysisEditing&&h("button",{type:"button",onClick:()=>{setAnalysisDraft(displayedAnalysis);setAnalysisError("");setAnalysisEditing(true);},style:{...css.bG,marginTop:10,padding:"8px 12px",fontSize:12}},displayedAnalysis?"分析を編集":"分析を追加"),
+          !analysisEditing&&h("div",{style:{lineHeight:1.8,whiteSpace:"pre-wrap",marginTop:8}},analysisLoading?"保存済みの分析を確認しています。":analysisError?"分析を読み込めませんでした。":""),
+          !analysisEditing&&!analysisLoading&&!analysisError&&h("div",{style:{lineHeight:1.8,whiteSpace:"pre-wrap",marginTop:8}},displayedAnalysis?renderMatchAnalysis(displayedAnalysis):"分析はまだありません"),
+          !analysisEditing&&!analysisLoading&&analysisError&&h("div",{},h("p",{role:"alert",style:{color:"#B42318",fontSize:12}},analysisError.includes("COACH_AUTH_REQUIRED")?"管理者の本人確認が切れました。一度ログアウトして再ログインしてください。":analysisError),h("button",{type:"button",onClick:()=>setAnalysisRetry(n=>n+1),style:{...css.bG,padding:"8px 12px",fontSize:12}},"もう一度読み込む")),
+          isAdmin&&canWrite&&!analysisEditing&&!analysisLoading&&!analysisError&&h("button",{type:"button",onClick:()=>{setAnalysisDraft(displayedAnalysis);setAnalysisError("");setAnalysisEditing(true);},style:{...css.bG,marginTop:10,padding:"8px 12px",fontSize:12}},displayedAnalysis?"分析を編集":"分析を追加"),
           isAdmin&&canWrite&&analysisEditing&&h("div",{style:{marginTop:10}},
             h("p",{style:{fontSize:12,color:"var(--muted)",margin:"0 0 8px"}},"Museなどの分析を貼り付けて保存します。分析は管理者のみ閲覧できます。"),
             h("button",{type:"button",onClick:copyMusePrompt,style:{...css.bG,marginBottom:8,marginRight:8,padding:"7px 10px",fontSize:11}},ytCopied==="muse-analysis"?"依頼文をコピーしました":"Museへの依頼文をコピー"),
@@ -3968,7 +3883,6 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
       goalsTimelineBlock,
       keeperSavesBlock,
       matchInputBlock,
-      youtubeInputBlock,
       // PK戦の入力は管理者向けに折りたたみ、結果自体は上部に常時表示する
       isAdmin&&h("details",{style:{background:"#fff",borderRadius:2,marginBottom:12,border:"1px solid #D8E0E8",boxShadow:"none"}},
         h("summary",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"12px 14px",cursor:"pointer"}},
@@ -4019,7 +3933,7 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
             h("div",{style:{fontFamily:"'Barlow Condensed',sans-serif",fontSize:13,fontWeight:700,color:"var(--navy)",letterSpacing:1.1,marginBottom:7}},"PK VIDEO"),
             youtubePkUrl
               ? h("a",{href:youtubePkUrl,target:"_blank",rel:"noopener noreferrer",style:{display:"inline-flex",alignItems:"center",background:"#865550",border:"1px solid #865550",borderRadius:2,padding:"7px 11px",color:"#fff",fontSize:12,fontWeight:700,textDecoration:"none"}},"PK戦動画を開く")
-              : h("div",{style:{fontSize:12,color:"var(--muted-soft)",lineHeight:1.5}},"上の「VIDEO RECORDING」で撮影名を作成し、同じファイル名でYouTubeへアップすると自動リンクされます")
+              : h("div",{style:{fontSize:12,color:"var(--muted-soft)",lineHeight:1.5}},"PK戦の動画はまだ登録されていません")
           ),
         ),
       ),
@@ -4047,19 +3961,9 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
         style:{width:"100%",padding:"10px 12px",fontSize:12,fontWeight:700,marginBottom:10,borderRadius:2,border:"1px solid #B8C6D5",background:"#fff",color:"var(--navy)",cursor:"pointer"}
        },"↑ 試合上部へ戻る"))),
 
-    modal==="clockInput"&&h(Modal,{title:"タイマーの時間を指定",onClose:()=>setModal(null)},
-      h("div",{style:{fontSize:12,color:"var(--muted)",lineHeight:1.6,marginBottom:12}},currentClockHalf+"の開始からの時間を入力してください。"),
-      h("div",{style:{display:"flex",gap:10,marginBottom:18}},
-        h("label",{style:{flex:1,fontSize:12,fontWeight:700}},"分",h("input",{type:"number",inputMode:"numeric",min:0,value:clockInput.minute,onInput:e=>setClockInput(p=>({...p,minute:e.target.value})),style:{...css.inp,fontSize:20,textAlign:"center"}})),
-        h("label",{style:{flex:1,fontSize:12,fontWeight:700}},"秒",h("input",{type:"number",inputMode:"numeric",min:0,max:59,value:clockInput.second,onInput:e=>setClockInput(p=>({...p,second:e.target.value})),style:{...css.inp,fontSize:20,textAlign:"center"}}))),
-      h("div",{style:{display:"flex",gap:8}},
-        h("button",{onClick:()=>setModal(null),style:css.bG},"キャンセル"),
-        h("button",{onClick:()=>applyClockInput(false),style:css.bG},"設定"),
-        !clockRunning&&h("button",{onClick:()=>applyClockInput(true),style:css.bS},"設定して開始"))),
     modal==="keeperSave"&&h(Modal,{title:keeperSaveEdit===null?"キーパーセーブを記録":"キーパーセーブを編集",onClose:()=>setModal(null)},
       h("div",{style:{marginBottom:14}},h("div",{style:{fontSize:12,fontWeight:700,marginBottom:8}},"ハーフ"),
         h("div",{className:"match-half-tabs"},visibleHalfOptions.map(hf=>h("button",{key:hf,type:"button","aria-pressed":keeperSaveForm.half===hf,onClick:()=>setKeeperSaveForm(p=>({...p,half:hf})),style:{flex:1,padding:10,border:"1px solid #D8E0E8",borderRadius:2,background:keeperSaveForm.half===hf?"#102A43":"#fff",color:keeperSaveForm.half===hf?"#fff":"#64748B",fontWeight:700}},halfTabLabel(hf))))),
-      h("button",{type:"button",onClick:()=>setKeeperSaveForm(p=>({...p,...getGoalTimeFromClock(-20)})),style:{...css.bG,marginBottom:12,padding:"6px 10px",fontSize:11}},"現在時刻-20秒を反映"),
       h("div",{style:{display:"flex",gap:10,marginBottom:14}},
         h("label",{style:{flex:1,fontSize:12}},"分",h("input",{type:"number",min:0,value:keeperSaveForm.minute,onInput:e=>setKeeperSaveForm(p=>({...p,minute:e.target.value})),style:css.inp})),
         h("label",{style:{flex:1,fontSize:12}},"秒",h("input",{type:"number",min:0,max:59,value:keeperSaveForm.second,onInput:e=>setKeeperSaveForm(p=>({...p,second:e.target.value})),style:css.inp}))),
@@ -4069,10 +3973,6 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
     modal==="our"&&h(Modal,{title:"得点を追加",onClose:()=>setModal(null)},
       h("div",{style:{marginBottom:14}},h("div",{style:{fontSize:12,fontWeight:700,color:"var(--muted)",marginBottom:8}},"ハーフ"),
         h("div",{className:"match-half-tabs"},visibleHalfOptions.map(hf=>h("button",{key:hf,"aria-pressed":ng.half===hf,onClick:()=>setNg(p=>({...p,half:hf})),style:{flex:1,padding:10,border:`1px solid ${ng.half===hf?"#102A43":"transparent"}`,borderRadius:2,background:ng.half===hf?"#102A43":"transparent",color:ng.half===hf?"#fff":"#64748B",fontSize:13,fontWeight:700,cursor:"pointer"}},halfTabLabel(hf))))),
-      h("div",{style:{marginBottom:12,display:"flex",justifyContent:"flex-end"}},
-        h("button",{onClick:()=>applyClockToGoalDraft("our",-20),style:{border:"1px solid #B8C6D5",background:"#F8FAFC",color:"var(--blue)",borderRadius:2,padding:"5px 10px",fontSize:11,fontWeight:700,cursor:"pointer"}},
-          "現在時刻-20秒を反映")
-      ),
       h("div",{style:{display:"flex",gap:10,marginBottom:14}},
         h("div",{style:{flex:1}},h("div",{style:{fontSize:12,fontWeight:600,color:"var(--muted)",marginBottom:6}},"分"),h("input",{value:ng.minute,onInput:e=>setNg(p=>({...p,minute:e.target.value})),type:"number",min:"0",max:"90",placeholder:"12",style:{...css.inp,textAlign:"center",fontSize:22,fontWeight:700}})),
         h("div",{style:{flex:1}},h("div",{style:{fontSize:12,fontWeight:600,color:"var(--muted)",marginBottom:6}},"秒"),h("input",{value:ng.second,onInput:e=>setNg(p=>({...p,second:e.target.value})),onBlur:e=>setNg(p=>({...p,second:(String(e.target.value||"").trim()===""?"00":String(Math.max(0,Math.min(59,Number(e.target.value)||0))).padStart(2,"0"))})),type:"number",min:"0",max:"59",placeholder:"00",style:{...css.inp,textAlign:"center",fontSize:22,fontWeight:700}}))),
@@ -4095,11 +3995,6 @@ function GoalPage({match,schedule,members,isAdmin,analysisAccessGranted=false,ca
     modal==="their"&&h(Modal,{title:"失点を追加",onClose:()=>setModal(null)},
       h("div",{style:{marginBottom:14}},h("div",{style:{fontSize:12,fontWeight:700,color:"var(--muted)",marginBottom:8}},"ハーフ"),
         h("div",{className:"match-half-tabs"},visibleHalfOptions.map(hf=>h("button",{key:hf,"aria-pressed":ntg.half===hf,onClick:()=>setNtg(p=>({...p,half:hf})),style:{flex:1,padding:10,border:`1px solid ${ntg.half===hf?"#475569":"transparent"}`,borderRadius:2,background:ntg.half===hf?"#475569":"transparent",color:ntg.half===hf?"#fff":"#64748B",fontSize:13,fontWeight:700,cursor:"pointer"}},halfTabLabel(hf))))),
-      h("div",{style:{marginBottom:12,display:"flex",justifyContent:"flex-end"}},
-        h("button",{onClick:()=>applyClockToGoalDraft("their",-20),style:{border:"1px solid #B8C6D5",background:"#F8FAFC",color:"var(--blue)",borderRadius:2,padding:"5px 10px",fontSize:11,fontWeight:700,cursor:"pointer"}},
-          "現在時刻-20秒を反映")
-      ),
-      h("div",{style:{fontSize:11,color:"var(--muted)",margin:"-4px 0 10px",textAlign:"right"}},"※ 反映後に分・秒は手入力で変更できます"),
       h("div",{style:{display:"flex",gap:10,marginBottom:14}},
         h("div",{style:{flex:1}},h("div",{style:{fontSize:12,fontWeight:600,color:"var(--muted)",marginBottom:6}},"分"),h("input",{value:ntg.minute,onInput:e=>setNtg(p=>({...p,minute:e.target.value})),type:"number",placeholder:"8",style:{...css.inp,textAlign:"center",fontSize:22,fontWeight:700}})),
         h("div",{style:{flex:1}},h("div",{style:{fontSize:12,fontWeight:600,color:"var(--muted)",marginBottom:6}},"秒"),h("input",{value:ntg.second,onInput:e=>setNtg(p=>({...p,second:e.target.value})),onBlur:e=>setNtg(p=>({...p,second:(String(e.target.value||"").trim()===""?"00":String(Math.max(0,Math.min(59,Number(e.target.value)||0))).padStart(2,"0"))})),type:"number",min:"0",max:"59",placeholder:"00",style:{...css.inp,textAlign:"center",fontSize:22,fontWeight:700}}))),
